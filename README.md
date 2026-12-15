@@ -34,9 +34,12 @@ Gerçek kullanıcı kayıtları, oyun randevuları, ortak lobi, Zevron Admin PWA
 - Anahtarlar tanımlı değilse Google butonu gerçek hesap üretmez; kullanıcıya formu kullanmasını söyleyen 503 yanıtı verir.
 - Apple ile giriş bu sürümde desteklenmemektedir.
 
-## 4. Zevron Admin
-- Yönetim arayüzü `/admin-app/` yolundadır. Ortak kullanıcı sitesinde admin bağlantısı gösterilmez.
-- Zevron kendi cihazında bu yolu açıp sunucu adresini ve `ADMIN_KEY` değerini kaydeder.
+## 4. Zevron Admin (yalnızca Zevron'a özel)
+- Yönetim arayüzü `/admin-app/` yolundadır ve **yalnızca Zevron'un özel kullanımı içindir**; başka hiçbir kullanıcıya açık değildir.
+- Ortak kullanıcı sitesinde admin paneline dair hiçbir link, buton veya ipucu bulunmaz.
+- Admin uygulamasındaki tüm istekler `X-Admin-Key` başlığıyla doğrulanır. Anahtar yoksa veya yanlışsa 401 döner; hiçbir veri sızmaz.
+- Zevron kendi özel cihazında bu yolu açıp sunucu adresini ve `ADMIN_KEY` değerini kaydeder. Anahtar başkasıyla paylaşılmaz, ekran görüntüsüne alınmaz.
+- Admin APK'sı yalnızca Zevron'un cihazına kurulur; başkasına dağıtılmaz.
 - Randevular arayüzde yenilenir; uygulama açıkken yeni bekleyen randevu için sesli uyarı verir. VAPID anahtarları kurulduğunda Web Push bildirimi de alınabilir.
 - Tarayıcı bildirimi/arka plan push için HTTPS ve kullanıcı izni gerekir. Mobil işletim sistemi pil/izin politikaları teslimatı etkileyebilir.
 
