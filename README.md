@@ -1,34 +1,38 @@
 # Zevron AI Pro
 
-Gerçek kullanıcı kayıtları, oyun randevuları, ortak lobi, Zevron Admin PWA/Android kabuğu, isteğe bağlı OAuth/AI/Web Push ve GitHub Actions APK derlemesi.
+Gerçek kullanıcı kayıtları, oyun randevuları, ortak lobi, Zevron Admin PWA/Android kabuğu, e-posta doğrulama (OTP), isteğe bağlı Google OAuth/AI/Web Push ve GitHub Actions APK derlemesi.
 
 ## Önemli çalışma ilkeleri
 - Veritabanına başlangıç/örnek kullanıcı veya randevu eklenmez. SQLite tabloları boş oluşturulur; kayıtlar gerçek form/sohbet etkileşimleriyle oluşur.
-- Google, Apple, AI ve Web Push yalnızca gerçek sağlayıcı anahtarları girilirse etkinleşir. Anahtar yoksa OAuth uç noktaları açık hata döndürür.
+- Her kullanıcı kendi özel hesabına sahiptir. Aynı kullanıcı adı veya aynı e-posta ile ikinci bir hesap açılamaz (UNIQUE kısıtı).
+- Kayıt sırasında e-posta doğrulama kodu (6 haneli, rastgele, tek kullanımlık, 10 dakika geçerli) gönderilir. Kod yalnızca o kullanıcıya ve o e-postaya bağlıdır; başkası kullanamaz, ikinci kez kullanılamaz.
+- Şifreler bcrypt (12 round) ile hash'lenir. Zayıf şifreler reddedilir; güçlü şifre için en az 3 farklı karakter türü veya 14+ karakter önerilir.
+- Google, AI ve Web Push yalnızca gerçek sağlayıcı anahtarları girilirse etkinleşir. Anahtar yoksa ilgili uç noktalar açık hata döndürür.
 - Zamanı belirsiz mesajlarda sistem kesin saat uydurmamaya çalışır; randevu saati `null` kalır. Dahili ayrıştırıcı bilinen oyun adlarını ve açık saat biçimlerini yakalar. Gerçek AI anahtarıyla daha geniş ayrıştırma kullanılabilir.
 - `ADMIN_KEY` gizli tutulmalıdır. Admin uygulamasındaki bağlantı ekranına yalnızca Zevron'un özel cihazında girilmelidir. Anahtar tarayıcı/uygulama yerel depolamasında tutulur; kayıp/çalınma riskine karşı cihaz kilidi kullanın ve gerektiğinde anahtarı değiştirin.
-- Bu depo, yayına hazır bir başlangıç uygulamasıdır; üretim öncesi HTTPS, yedekleme, gizlilik/çerez metinleri, e-posta doğrulama, hesap kurtarma, moderasyon ve güvenlik testi eklenmelidir.
 
 ## 1. Yerel kurulum
 1. Node.js 20+ kurun.
 2. Depoyu indirin ve proje kökünde `npm install` çalıştırın.
 3. `.env.example` dosyasını `.env` olarak kopyalayın.
 4. `JWT_SECRET` için en az 32, `ADMIN_KEY` için en az 24 karakterlik rastgele ve tahmin edilemez değerler girin.
-5. `npm start` çalıştırın; site `http://localhost:3000` adresinde açılır.
-6. Kalıcı SQLite dosyası varsayılan olarak `data/zevron.sqlite` konumunda oluşur. Barındırma ortamında kalıcı disk bağlayıp `DATABASE_PATH` değerini o diske yönlendirin.
+5. E-posta doğrulama için SMTP ayarlarını girin (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`). SMTP yoksa kayıt 503 döner.
+6. `npm start` çalıştırın; site `http://localhost:3000` adresinde açılır.
+7. Kalıcı SQLite dosyası varsayılan olarak `data/zevron.sqlite` konumunda oluşur. Barındırma ortamında kalıcı disk bağlayıp `DATABASE_PATH` değerini o diske yönlendirin.
 
 ## 2. Render / Railway
 - GitHub deposu olarak yükleyin.
 - Web Service oluşturun; Build Command: `npm install`; Start Command: `npm start`.
 - Node 20+ seçin.
 - Environment Variables bölümüne `.env.example` içindeki gerekli değişkenleri ekleyin. `BASE_URL` gerçek HTTPS adresiniz olmalı.
+- E-posta OTP için SMTP değişkenlerini ekleyin. Gmail kullanıyorsanız normal şifre değil, **uygulama şifresi** (16 haneli) girmelisiniz.
 - SQLite için Render Persistent Disk veya Railway Volume bağlayın ve `DATABASE_PATH` değerini volume içindeki dosyaya ayarlayın. Kalıcı disk olmadan yeniden dağıtımda veriler kaybolabilir.
 - `CORS_ORIGIN` değerini gerçek site origin'i olarak sınırlandırın (ör. `https://alanadiniz.com`). Varsayılan `*` kolay yerel deneme içindir; üretimde önerilmez.
 
-## 3. Google / Apple OAuth
+## 3. Google OAuth (isteğe bağlı)
 - Google Cloud Console'da OAuth Web Client oluşturup Authorized redirect URI olarak `https://SITENIZ/api/auth/google/callback` ekleyin. `GOOGLE_CLIENT_ID` ve `GOOGLE_CLIENT_SECRET` girin.
-- Apple Developer hesabında Sign in with Apple Service ID, domain ve return URL tanımlayın. `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` değerlerini girin. Apple private key satır sonlarını barındırma sağlayıcısının secret alanına uygun biçimde girin.
-- Anahtarlar tanımlı değilse OAuth butonu gerçek hesap üretmez; kullanıcıya formu kullanmasını söyleyen 503 yanıtı verir.
+- Anahtarlar tanımlı değilse Google butonu gerçek hesap üretmez; kullanıcıya formu kullanmasını söyleyen 503 yanıtı verir.
+- Apple ile giriş bu sürümde desteklenmemektedir.
 
 ## 4. Zevron Admin
 - Yönetim arayüzü `/admin-app/` yolundadır. Ortak kullanıcı sitesinde admin bağlantısı gösterilmez.
@@ -46,7 +50,7 @@ Bir kez `npx web-push generate-vapid-keys` komutunu çalıştırın (web-push ba
 4. **Artifacts** bölümündeki **Zevron-Admin** paketini indirin. İçinde `app-debug.apk` bulunur.
 5. İsterseniz dosya adını indirdikten sonra `Zevron-Admin.apk` olarak değiştirebilirsiniz.
 
-Workflow, JDK 17, Android SDK ve Capacitor Android projesini kurup `./gradlew assembleDebug` çalıştırır. Bu bir **debug APK**'dır; Play Store veya genel dağıtım için imzalı release APK/AAB değildir. Release imzalama için özel keystore ve GitHub Secrets ile ayrı workflow ekleyin.
+Workflow, **JDK 21**, Android SDK ve Capacitor Android projesini kurup `./gradlew assembleDebug` çalıştırır. Bu bir **debug APK**'dır; Play Store veya genel dağıtım için imzalı release APK/AAB değildir. Release imzalama için özel keystore ve GitHub Secrets ile ayrı workflow ekleyin.
 
 ## 6. PWA / PWABuilder
 - Kullanıcı PWA: `/` ve `public/manifest.webmanifest`
@@ -55,15 +59,19 @@ Workflow, JDK 17, Android SDK ve Capacitor Android projesini kurup `./gradlew as
 - Uygulama ikonları henüz sağlanmadığı için manifestlerde ikon listesi boştur; mağaza kalitesi için 192x192 ve 512x512 PNG ikonları ekleyip manifestlere tanımlayın.
 
 ## 7. API özeti
-- `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/me`, `PATCH /api/me`
+- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-code`
+- `GET /api/me`, `PATCH /api/me`
 - `POST /api/chat`, `GET /api/appointments`, `GET /api/messages`
 - `GET /api/events` (SSE, Bearer token)
 - `GET /api/admin/appointments`, `POST /api/admin/appointments/:id/reply`
 - `POST /api/admin/push-subscription`, `GET /api/push/public-key`
-- `GET /api/health`
+- `GET /api/health` (smtp durumunu da döner)
 
 ## Güvenlik ve kapsam notları
+- Kayıt sırasında e-posta doğrulama zorunludur. Doğrulanmamış kullanıcı giriş yapamaz (`email_verified=0` → 403).
+- Doğrulama kodları veritabanında düz metin değil, `sha256(code + JWT_SECRET)` olarak saklanır. 10 dakika geçerlidir, tek kullanımlıktır, 5 yanlış denemede kilitlenir. Yeni kod istenince eski kodlar anında geçersiz olur.
+- `/api/auth/register`, `/api/auth/verify-email` ve `/api/auth/resend-code` için IP başına dakikada 5 istek sınırı vardır.
 - Admin key, uygulama ile sunucu arasında HTTPS üzerinden `X-Admin-Key` başlığıyla gönderilir. Bir mobil APK'ya gömülmüş ortak admin sırrı güvenli kabul edilmez; bu tasarımda sır kullanıcı tarafından özel cihazda girilir. Daha güçlü dağıtım için admin kullanıcı hesabı, cihaz bazlı token, MFA ve anahtar rotasyonu önerilir.
 - Admin paneli şu an randevuları 5 saniyede bir yeniler; SSE/WebSocket yerine bu sürümde admin ekranı polling kullanır. Kullanıcı tarafında SSE uç noktası ve olay yayını altyapısı vardır. Sunucu örneği tek Node süreci varsayar; çoklu instance için Redis pub/sub gerekir.
-- Kullanıcı SSE kimlik doğrulaması Authorization başlığıyla tasarlanmıştır; tarayıcı EventSource bu başlığı gönderemediğinden istemci entegrasyonunda kısa ömürlü event token köprüsü gerekir. Üretim öncesi bu köprüyü ekleyin veya WebSocket istemcisi kullanın.
+- Kullanıcı SSE kimlik doğrulaması Authorization başlığıyla tasarlanmıştır; tarayıcı EventSource bu başlığı gönderemediğinden istemci entegrasyonunda kısa ömürlü event token köprüsü gerekir.
 - Bu paket derlenebilir APK otomasyonunu ve çalışan temel akışları içerir; "her altyapıda eksiksiz yayına hazır" garantisi verilemez. Gerçek alan adı, sağlayıcı anahtarları, kalıcı disk ve cihaz testleri gereklidir.
