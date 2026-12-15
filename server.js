@@ -13,6 +13,7 @@ const AppleStrategy = require('passport-apple');
 const OpenAI = require('openai');
 const webpush = require('web-push');
 const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 const path = require('path');
 const fs = require('fs');
 
@@ -38,6 +39,7 @@ CREATE TABLE IF NOT EXISTS users (
  id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE,
  email TEXT NOT NULL UNIQUE, password_hash TEXT, discord_id TEXT DEFAULT '',
  avatar TEXT DEFAULT '', provider TEXT DEFAULT 'local', provider_id TEXT,
+ email_verified INTEGER NOT NULL DEFAULT 0,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS appointments (
@@ -55,9 +57,32 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
  id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL UNIQUE, subscription_json TEXT NOT NULL,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS email_codes (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ email TEXT NOT NULL,
+ code_hash TEXT NOT NULL,
+ expires_at TEXT NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 0,
+ used INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE INDEX IF NOT EXISTS idx_appt_start ON appointments(start_at);
 CREATE INDEX IF NOT EXISTS idx_msg_user ON messages(user_id, id);
+CREATE INDEX IF NOT EXISTS idx_code_user ON email_codes(user_id, used);
+CREATE INDEX IF NOT EXISTS idx_code_email ON email_codes(email, used);
 `);
+try { db.prepare('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0').run(); } catch {}
+
+const nodemailerTransporter = (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
+  ? nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+    })
+  : null;
+
 const openai = process.env.AI_API_KEY ? new OpenAI({ apiKey: process.env.AI_API_KEY }) : null;
 if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
   webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@example.com',
@@ -69,6 +94,7 @@ app.use(express.json({ limit: '64kb' }));
 app.use(cookieParser());
 app.use(passport.initialize());
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
+const authLimiter = rateLimit({ windowMs: 60_000, limit: 5, standardHeaders: true, legacyHeaders: false });
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/admin-app', express.static(path.join(__dirname, 'admin-app')));
 
@@ -87,8 +113,9 @@ function auth(req, res, next) {
     const raw = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const decoded = jwt.verify(raw, JWT_SECRET);
     if (decoded.role !== 'user') throw new Error('role');
-    req.user = db.prepare('SELECT id, username, email, discord_id, avatar FROM users WHERE id=?').get(decoded.id);
+    req.user = db.prepare('SELECT id, username, email, discord_id, avatar, email_verified FROM users WHERE id=?').get(decoded.id);
     if (!req.user) throw new Error('user');
+    if (req.user.email_verified === 0) throw new Error('unverified');
     next();
   } catch { res.status(401).json({ error: 'Oturum geçersiz veya süresi dolmuş.' }); }
 }
@@ -102,24 +129,108 @@ function admin(req, res, next) {
 }
 function clean(v, max=500) { return String(v ?? '').trim().slice(0,max); }
 function makeUserToken(user) { return { token: tokenFor(user), user: { id:user.id, username:user.username, email:user.email, discord_id:user.discord_id, avatar:user.avatar } }; }
+function hashCode(code) { return crypto.createHash('sha256').update(String(code) + JWT_SECRET).digest('hex'); }
+function passwordStrength(pw) {
+  let score = 0;
+  if (pw.length >= 10) score++;
+  if (pw.length >= 14) score++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+  if (/\d/.test(pw)) score++;
+  if (/[^A-Za-z0-9]/.test(pw)) score++;
+  return score;
+}
+function validatePassword(pw) {
+  if (typeof pw !== 'string' || pw.length < 10 || pw.length > 128)
+    return 'Şifre en az 10, en fazla 128 karakter olmalı.';
+  if (passwordStrength(pw) < 3)
+    return 'Şifre çok zayıf. En az 3 farklı tür kullan (küçük/büyük harf, rakam, özel karakter) veya daha uzun yap.';
+  return null;
+}
+async function sendVerificationEmail(to, code) {
+  await nodemailerTransporter.sendMail({
+    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+    to,
+    subject: 'Zevron AI — E-posta doğrulama kodun',
+    text: `Zevron AI doğrulama kodun: ${code}\n\nKod 10 dakika geçerlidir ve TEK KULLANIMLIKTIR.\nBu kodu başkasıyla paylaşma.`,
+    html: `<div style="font-family:sans-serif"><p>Zevron AI doğrulama kodun:</p><h2 style="letter-spacing:6px">${code}</h2><p>Kod 10 dakika geçerlidir ve <b>tek kullanımlıktır</b>.</p></div>`
+  });
+}
+async function issueCode(userId, email) {
+  db.prepare('UPDATE email_codes SET used=1 WHERE user_id=? AND used=0').run(userId);
+  const code = crypto.randomInt(100000, 1000000).toString();
+  db.prepare('INSERT INTO email_codes(user_id,email,code_hash,expires_at) VALUES(?,?,?,datetime("now","+10 minutes"))')
+    .run(userId, email, hashCode(code));
+  await sendVerificationEmail(email, code);
+}
 
-app.get('/api/health', (req,res) => res.json({ ok:true, database:'sqlite', ai:!!openai, googleOAuth:!!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET), appleOAuth:!!(process.env.APPLE_CLIENT_ID && process.env.APPLE_TEAM_ID && process.env.APPLE_KEY_ID && process.env.APPLE_PRIVATE_KEY), push:!!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) }));
-app.post('/api/auth/register', async (req,res) => {
+app.get('/api/health', (req,res) => res.json({ ok:true, database:'sqlite', ai:!!openai, googleOAuth:!!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET), appleOAuth:!!(process.env.APPLE_CLIENT_ID && process.env.APPLE_TEAM_ID && process.env.APPLE_KEY_ID && process.env.APPLE_PRIVATE_KEY), push:!!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY), smtp:!!nodemailerTransporter }));
+
+app.post('/api/auth/register', authLimiter, async (req,res) => {
+  if (!nodemailerTransporter) {
+    return res.status(503).json({ error: 'E-posta gönderimi yapılandırılmadı (SMTP ayarları eksik). Kayıt şu an yapılamaz.' });
+  }
   const username=clean(req.body.username,32), email=clean(req.body.email,254).toLowerCase(), password=String(req.body.password||'');
-  if (!/^[\p{L}\p{N}_-]{3,32}$/u.test(username) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length<10 || password.length>128)
-    return res.status(400).json({error:'Kullanıcı adı 3-32 karakter, geçerli e-posta ve en az 10 karakter şifre gerekli.'});
+  if (!/^[\p{L}\p{N}_-]{3,32}$/u.test(username))
+    return res.status(400).json({error:'Kullanıcı adı 3-32 karakter olmalı (harf, rakam, _ veya -).'});
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    return res.status(400).json({error:'Geçerli bir e-posta adresi gir.'});
+  const pwErr = validatePassword(password);
+  if (pwErr) return res.status(400).json({error: pwErr});
   try {
     const hash=await bcrypt.hash(password,12);
-    const info=db.prepare('INSERT INTO users(username,email,password_hash,discord_id,avatar) VALUES(?,?,?,?,?)')
+    const info=db.prepare('INSERT INTO users(username,email,password_hash,discord_id,avatar,email_verified) VALUES(?,?,?,?,?,0)')
       .run(username,email,hash,clean(req.body.discordId,80),clean(req.body.avatar,500));
-    const user=db.prepare('SELECT id,username,email,discord_id,avatar FROM users WHERE id=?').get(info.lastInsertRowid);
-    res.status(201).json(makeUserToken(user));
-  } catch(e) { res.status(409).json({error:'Bu kullanıcı adı veya e-posta zaten kayıtlı.'}); }
+    await issueCode(info.lastInsertRowid, email);
+    res.status(201).json({ requiresVerification: true, email });
+  } catch(e) {
+    const msg = String(e.message || '');
+    if (msg.includes('users.email')) return res.status(409).json({error:'Bu e-posta ile zaten bir hesap var. Giriş yapmayı dene.'});
+    if (msg.includes('users.username')) return res.status(409).json({error:'Bu kullanıcı adı alınmış. Başka bir ad seç.'});
+    res.status(409).json({error:'Bu kullanıcı adı veya e-posta zaten kayıtlı.'});
+  }
 });
+
+app.post('/api/auth/verify-email', authLimiter, async (req,res) => {
+  const email=clean(req.body.email,254).toLowerCase(), code=clean(req.body.code,6);
+  if (!/^\d{6}$/.test(code)) return res.status(400).json({error:'Kod 6 haneli olmalı.'});
+  const user=db.prepare('SELECT * FROM users WHERE email=? AND email_verified=0').get(email);
+  if(!user) return res.status(400).json({error:'Kod geçersiz veya süresi dolmuş.'});
+  const row=db.prepare('SELECT * FROM email_codes WHERE user_id=? AND email=? AND used=0 ORDER BY id DESC LIMIT 1').get(user.id, email);
+  if(!row) return res.status(400).json({error:'Kod geçersiz veya süresi dolmuş.'});
+  if(row.attempts>=5) return res.status(429).json({error:'Çok fazla yanlış deneme. Lütfen yeni kod isteyin.'});
+  if(new Date(row.expires_at).getTime()<Date.now()){
+    db.prepare('UPDATE email_codes SET used=1 WHERE id=?').run(row.id);
+    return res.status(400).json({error:'Kodun süresi dolmuş. Lütfen yeni kod isteyin.'});
+  }
+  const ok = crypto.timingSafeEqual(Buffer.from(hashCode(code)), Buffer.from(row.code_hash));
+  if(!ok){
+    db.prepare('UPDATE email_codes SET attempts=attempts+1 WHERE id=?').run(row.id);
+    return res.status(400).json({error:'Kod hatalı.'});
+  }
+  db.prepare('UPDATE email_codes SET used=1 WHERE user_id=? AND used=0').run(user.id);
+  db.prepare('UPDATE users SET email_verified=1 WHERE id=?').run(user.id);
+  const verifiedUser = db.prepare('SELECT id,username,email,discord_id,avatar FROM users WHERE id=?').get(user.id);
+  res.json(makeUserToken(verifiedUser));
+});
+
+app.post('/api/auth/resend-code', authLimiter, async (req,res) => {
+  if (!nodemailerTransporter) return res.status(503).json({ error: 'E-posta gönderimi yapılandırılmadı.' });
+  const email=clean(req.body.email,254).toLowerCase();
+  const user=db.prepare('SELECT * FROM users WHERE email=? AND email_verified=0').get(email);
+  if(!user) return res.status(400).json({error:'Bu e-posta için doğrulama bekleyen hesap yok.'});
+  const recent=db.prepare('SELECT id FROM email_codes WHERE user_id=? AND created_at > datetime("now","-60 seconds") LIMIT 1').get(user.id);
+  if(recent) return res.status(429).json({error:'Yeni kod için 60 saniye bekleyin.'});
+  await issueCode(user.id, email);
+  res.json({ sent: true });
+});
+
 app.post('/api/auth/login', async (req,res) => {
   const email=clean(req.body.email,254).toLowerCase(), password=String(req.body.password||'');
   const row=db.prepare('SELECT * FROM users WHERE email=? AND provider=?').get(email,'local');
   if (!row || !row.password_hash || !(await bcrypt.compare(password,row.password_hash))) return res.status(401).json({error:'E-posta veya şifre hatalı.'});
+  if (row.email_verified === 0) {
+    return res.status(403).json({ error: 'E-posta doğrulanmadı. Lütfen e-postana gelen kodu gir.', requiresVerification: true, email });
+  }
   res.json(makeUserToken({id:row.id,username:row.username,email:row.email,discord_id:row.discord_id,avatar:row.avatar}));
 });
 app.get('/api/me',auth,(req,res)=>res.json(req.user));
@@ -140,7 +251,7 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
           const existing=db.prepare('SELECT * FROM users WHERE email=?').get(email);
           if(existing) return done(null,existing);
           const username=`${(profile.displayName||'google_user').replace(/[^\p{L}\p{N}_-]/gu,'').slice(0,20)||'google_user'}_${crypto.randomBytes(3).toString('hex')}`;
-          const info=db.prepare('INSERT INTO users(username,email,provider,provider_id) VALUES(?,?,?,?)').run(username,email,'google',profile.id);
+          const info=db.prepare('INSERT INTO users(username,email,provider,provider_id,email_verified) VALUES(?,?,?,?,1)').run(username,email,'google',profile.id);
           u=db.prepare('SELECT * FROM users WHERE id=?').get(info.lastInsertRowid);
         }
         done(null,u);
@@ -158,7 +269,7 @@ if (process.env.APPLE_CLIENT_ID && process.env.APPLE_TEAM_ID && process.env.APPL
     try {
       const sub=profile.id || idToken?.sub, email=profile.email || `${sub}@privaterelay.appleid.com`;
       let u=db.prepare('SELECT * FROM users WHERE provider=? AND provider_id=?').get('apple',sub);
-      if(!u){const info=db.prepare('INSERT INTO users(username,email,provider,provider_id) VALUES(?,?,?,?)').run(`apple_${crypto.randomBytes(5).toString('hex')}`,email,'apple',sub);u=db.prepare('SELECT * FROM users WHERE id=?').get(info.lastInsertRowid);}
+      if(!u){const info=db.prepare('INSERT INTO users(username,email,provider,provider_id,email_verified) VALUES(?,?,?,?,1)').run(`apple_${crypto.randomBytes(5).toString('hex')}`,email,'apple',sub);u=db.prepare('SELECT * FROM users WHERE id=?').get(info.lastInsertRowid);}
       done(null,u);
     }catch(e){done(e);}
   }));
