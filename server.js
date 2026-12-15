@@ -179,9 +179,6 @@ const GAME_RULES = {
 app.get('/api/health', (req,res) => res.json({ ok:true, database:'sqlite', ai:!!openai, googleOAuth:!!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET), appleOAuth:false, push:!!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY), smtp:!!nodemailerTransporter }));
 
 app.post('/api/auth/register', authLimiter, async (req,res) => {
-  if (!nodemailerTransporter) {
-    return res.status(503).json({ error: 'E-posta gönderimi yapılandırılmadı (SMTP ayarları eksik). Kayıt şu an yapılamaz.' });
-  }
   const username=clean(req.body.username,32), email=clean(req.body.email,254).toLowerCase(), password=String(req.body.password||'');
   if (!/^[\p{L}\p{N}_-]{3,32}$/u.test(username))
     return res.status(400).json({error:'Kullanıcı adı 3-32 karakter olmalı (harf, rakam, _ veya -).'});
@@ -191,6 +188,12 @@ app.post('/api/auth/register', authLimiter, async (req,res) => {
   if (pwErr) return res.status(400).json({error: pwErr});
   try {
     const hash=await bcrypt.hash(password,12);
+    if (!nodemailerTransporter) {
+      const info=db.prepare('INSERT INTO users(username,email,password_hash,discord_id,avatar,email_verified) VALUES(?,?,?,?,?,1)')
+        .run(username,email,hash,clean(req.body.discordId,80),clean(req.body.avatar,500));
+      const user=db.prepare('SELECT id,username,email,discord_id,avatar FROM users WHERE id=?').get(info.lastInsertRowid);
+      return res.status(201).json(makeUserToken(user));
+    }
     const info=db.prepare('INSERT INTO users(username,email,password_hash,discord_id,avatar,email_verified) VALUES(?,?,?,?,?,0)')
       .run(username,email,hash,clean(req.body.discordId,80),clean(req.body.avatar,500));
     await issueCode(info.lastInsertRowid, email, username);
