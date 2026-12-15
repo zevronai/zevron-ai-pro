@@ -3,11 +3,12 @@
 Gerçek kullanıcı kayıtları, oyun randevuları, ortak lobi, Zevron Admin PWA/Android kabuğu, e-posta doğrulama (OTP), isteğe bağlı Google OAuth/AI/Web Push ve GitHub Actions APK derlemesi.
 
 ## Önemli çalışma ilkeleri
-- Veritabanına başlangıç/örnek kullanıcı veya randevu eklenmez. SQLite tabloları boş oluşturulur; kayıtlar gerçek form/sohbet etkileşimleriyle oluşur.
+- Veritabanına başlangıç/örnek kullanıcı veya randevu eklenmez. SQLite tabloları boş oluşturulur; kayıtlar gerçek form etkileşimleriyle oluşur.
 - Her kullanıcı kendi özel hesabına sahiptir. Aynı kullanıcı adı veya aynı e-posta ile ikinci bir hesap açılamaz (UNIQUE kısıtı).
-- Kayıt sırasında e-posta doğrulama kodu (6 haneli, rastgele, tek kullanımlık, 10 dakika geçerli) gönderilir. Kod yalnızca o kullanıcıya ve o e-postaya bağlıdır; başkası kullanamaz, ikinci kez kullanılamaz.
+- Kayıt sırasında e-posta doğrulama kodu (6 haneli, rastgele, tek kullanımlık, 10 dakika geçerli) gönderilir. Kod yalnızca o kullanıcıya, o e-postaya ve o kullanıcı adına bağlıdır; başkası kullanamaz, ikinci kez kullanılamaz. 5 yanlış denemede kod iptal olur.
 - Şifreler bcrypt (12 round) ile hash'lenir. Zayıf şifreler reddedilir; güçlü şifre için en az 3 farklı karakter türü veya 14+ karakter önerilir.
-- Google, AI ve Web Push yalnızca gerçek sağlayıcı anahtarları girilirse etkinleşir. Anahtar yoksa ilgili uç noktalar açık hata döndürür.
+- Google, AI ve Web Push yalnızca gerçek sağlayıcı anahtarları girilirse etkinleşir. Anahtar yoksa ilgili uç noktalar açık hata döndürür. Apple ile giriş desteklenmez.
+- Kullanıcı randevuyu sohbetten veya yapılandırılmış formdan oluşturabilir. Formda oyun seçilir (gerçek oyun simgeleriyle), oyuna göre ID/kullanıcı adı istenir, tarih/saat seçilir.
 - Zamanı belirsiz mesajlarda sistem kesin saat uydurmamaya çalışır; randevu saati `null` kalır. Dahili ayrıştırıcı bilinen oyun adlarını ve açık saat biçimlerini yakalar. Gerçek AI anahtarıyla daha geniş ayrıştırma kullanılabilir.
 - `ADMIN_KEY` gizli tutulmalıdır. Admin uygulamasındaki bağlantı ekranına yalnızca Zevron'un özel cihazında girilmelidir. Anahtar tarayıcı/uygulama yerel depolamasında tutulur; kayıp/çalınma riskine karşı cihaz kilidi kullanın ve gerektiğinde anahtarı değiştirin.
 
@@ -32,7 +33,6 @@ Gerçek kullanıcı kayıtları, oyun randevuları, ortak lobi, Zevron Admin PWA
 ## 3. Google OAuth (isteğe bağlı)
 - Google Cloud Console'da OAuth Web Client oluşturup Authorized redirect URI olarak `https://SITENIZ/api/auth/google/callback` ekleyin. `GOOGLE_CLIENT_ID` ve `GOOGLE_CLIENT_SECRET` girin.
 - Anahtarlar tanımlı değilse Google butonu gerçek hesap üretmez; kullanıcıya formu kullanmasını söyleyen 503 yanıtı verir.
-- Apple ile giriş bu sürümde desteklenmemektedir.
 
 ## 4. Zevron Admin (yalnızca Zevron'a özel)
 - Yönetim arayüzü `/admin-app/` yolundadır ve **yalnızca Zevron'un özel kullanımı içindir**; başka hiçbir kullanıcıya açık değildir.
@@ -41,19 +41,14 @@ Gerçek kullanıcı kayıtları, oyun randevuları, ortak lobi, Zevron Admin PWA
 - Zevron kendi özel cihazında bu yolu açıp sunucu adresini ve `ADMIN_KEY` değerini kaydeder. Anahtar başkasıyla paylaşılmaz, ekran görüntüsüne alınmaz.
 - Admin APK'sı yalnızca Zevron'un cihazına kurulur; başkasına dağıtılmaz.
 - Randevular arayüzde yenilenir; uygulama açıkken yeni bekleyen randevu için sesli uyarı verir. VAPID anahtarları kurulduğunda Web Push bildirimi de alınabilir.
-- Tarayıcı bildirimi/arka plan push için HTTPS ve kullanıcı izni gerekir. Mobil işletim sistemi pil/izin politikaları teslimatı etkileyebilir.
-
-### VAPID Web Push anahtarı
-Bir kez `npx web-push generate-vapid-keys` komutunu çalıştırın (web-push bağımlılığı kurulu olmalı). Çıktıyı `VAPID_PUBLIC_KEY` ve `VAPID_PRIVATE_KEY` olarak ekleyin. `VAPID_SUBJECT` gerçek iletişim adresiniz olmalı.
 
 ## 5. GitHub'dan gerçek debug APK
 1. Tüm proje dosyalarını GitHub deposunun köküne yükleyin; `package-lock.json` dosyasını da üretip commit edin (`npm install` sonrası).
 2. `.github/workflows/build-apk.yml` her push'ta ve Actions içinden manuel başlatıldığında çalışır.
 3. GitHub deposunda **Actions** sekmesine girip en son **Build Zevron Admin APK** çalışmasını açın.
 4. **Artifacts** bölümündeki **Zevron-Admin** paketini indirin. İçinde `app-debug.apk` bulunur.
-5. İsterseniz dosya adını indirdikten sonra `Zevron-Admin.apk` olarak değiştirebilirsiniz.
 
-Workflow, **JDK 21**, Android SDK ve Capacitor Android projesini kurup `./gradlew assembleDebug` çalıştırır. Bu bir **debug APK**'dır; Play Store veya genel dağıtım için imzalı release APK/AAB değildir. Release imzalama için özel keystore ve GitHub Secrets ile ayrı workflow ekleyin.
+Workflow, **JDK 21**, Android SDK ve Capacitor Android projesini kurup `./gradlew assembleDebug` çalıştırır. Bu bir **debug APK**'dır; Play Store veya genel dağıtım için imzalı release APK/AAB değildir.
 
 ## 6. PWA / PWABuilder
 - Kullanıcı PWA: `/` ve `public/manifest.webmanifest`
@@ -64,7 +59,7 @@ Workflow, **JDK 21**, Android SDK ve Capacitor Android projesini kurup `./gradle
 ## 7. API özeti
 - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-code`
 - `GET /api/me`, `PATCH /api/me`
-- `POST /api/chat`, `GET /api/appointments`, `GET /api/messages`
+- `POST /api/appointments/book` (yapılandırılmış randevu), `POST /api/chat`, `GET /api/appointments`, `GET /api/messages`
 - `GET /api/events` (SSE, Bearer token)
 - `GET /api/admin/appointments`, `POST /api/admin/appointments/:id/reply`
 - `POST /api/admin/push-subscription`, `GET /api/push/public-key`
@@ -73,6 +68,7 @@ Workflow, **JDK 21**, Android SDK ve Capacitor Android projesini kurup `./gradle
 ## Güvenlik ve kapsam notları
 - Kayıt sırasında e-posta doğrulama zorunludur. Doğrulanmamış kullanıcı giriş yapamaz (`email_verified=0` → 403).
 - Doğrulama kodları veritabanında düz metin değil, `sha256(code + JWT_SECRET)` olarak saklanır. 10 dakika geçerlidir, tek kullanımlıktır, 5 yanlış denemede kilitlenir. Yeni kod istenince eski kodlar anında geçersiz olur.
+- Doğrulama için e-posta + kullanıcı adı + kod eşleşmesi zorunludur; başka biri kodu bilse bile başka kullanıcı adıyla giremez.
 - `/api/auth/register`, `/api/auth/verify-email` ve `/api/auth/resend-code` için IP başına dakikada 5 istek sınırı vardır.
 - Admin key, uygulama ile sunucu arasında HTTPS üzerinden `X-Admin-Key` başlığıyla gönderilir. Bir mobil APK'ya gömülmüş ortak admin sırrı güvenli kabul edilmez; bu tasarımda sır kullanıcı tarafından özel cihazda girilir. Daha güçlü dağıtım için admin kullanıcı hesabı, cihaz bazlı token, MFA ve anahtar rotasyonu önerilir.
 - Admin paneli şu an randevuları 5 saniyede bir yeniler; SSE/WebSocket yerine bu sürümde admin ekranı polling kullanır. Kullanıcı tarafında SSE uç noktası ve olay yayını altyapısı vardır. Sunucu örneği tek Node süreci varsayar; çoklu instance için Redis pub/sub gerekir.
