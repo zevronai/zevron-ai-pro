@@ -10,11 +10,11 @@ $('auth-form').onsubmit=async e=>{e.preventDefault();try{const body={username:$(
 $('profile-form').onsubmit=async e=>{e.preventDefault();try{user=await api('/me',{method:'PATCH',body:JSON.stringify({username:$('edit-name').value,discordId:$('edit-discord').value,avatar:$('edit-avatar').value})});msg('profile-msg','Profil güncellendi.');renderAuth()}catch(e){msg('profile-msg',e.message)}};
 $('chat-form').onsubmit=async e=>{e.preventDefault();const b=$('chat-text');try{const r=await api('/chat',{method:'POST',body:JSON.stringify({message:b.value})});msg('chat-msg',r.reply);b.value='';loadData()}catch(e){msg('chat-msg',e.message)}};
 $('logout').onclick=()=>{localStorage.removeItem('zevron_token');token=null;user=null;if(source)source.close();renderAuth()};
-$('google').onclick=()=>location.href='/api/auth/google';$('apple').onclick=()=>location.href='/api/auth/apple';
+$('google').onclick=()=>location.href='/api/auth/google';
 $('theme').onclick=()=>{document.body.classList.toggle('light');localStorage.setItem('zevron_theme',document.body.classList.contains('light')?'light':'dark')};
 $('lang').onclick=()=>alert('Türkçe / English: temel arayüz Türkçe. İngilizce metinler bir sonraki sürümde çevrilebilir.');
 if(localStorage.getItem('zevron_theme')==='light')document.body.classList.add('light');
 const p=new URLSearchParams(location.search);if(p.has('oauth_token')){token=p.get('oauth_token');localStorage.setItem('zevron_token',token);history.replaceState({},'', '/');api('/me').then(u=>{user=u;renderAuth()}).catch(()=>{token=null;localStorage.removeItem('zevron_token')})}
 if(token)api('/me').then(u=>{user=u;renderAuth()}).catch(()=>{localStorage.removeItem('zevron_token');token=null;renderAuth()});else renderAuth();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-fetch('/api/health').then(r=>r.json()).then(s=>{msg('oauth-note',`${s.googleOAuth?'Google OAuth hazır':'Google OAuth anahtarı henüz tanımlanmadı, lütfen aşağıdaki formdan giriş yapın.'} ${s.appleOAuth?'Apple OAuth hazır':'Apple OAuth anahtarı henüz tanımlanmadı, lütfen aşağıdaki formdan giriş yapın.'}`)}).catch(()=>{});
+fetch('/api/health').then(r=>r.json()).then(s=>{msg('oauth-note', s.googleOAuth?'Google OAuth hazır':'Google OAuth anahtarı henüz tanımlanmadı, lütfen aşağıdaki formdan giriş yapın.')}).catch(()=>{});
