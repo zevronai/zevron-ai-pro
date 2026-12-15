@@ -1,0 +1,6 @@
+{
+  "appId": "com.zevron.admin",
+  "appName": "Zevron Admin",
+  "webDir": "admin-app",
+  "server": { "androidScheme": "https" }
+}

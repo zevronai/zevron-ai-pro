@@ -1,0 +1,9 @@
+{
+  "name": "Zevron AI",
+  "short_name": "Zevron",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090d18",
+  "theme_color": "#111827",
+  "icons": []
+}
