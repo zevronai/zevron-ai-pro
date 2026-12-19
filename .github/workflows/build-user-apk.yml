@@ -1,0 +1,62 @@
+name: Build Zevron Randevu APK
+# Yalnızca kullanıcı arayüzü (public/) veya user-app/ değişince çalışır: ücretsiz Actions dakikalarını korur.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "user-app/**"
+      - ".github/workflows/build-user-apk.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-user-apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: user-app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
+      - name: Install dependencies
+        run: npm install
+      - name: Copy public/ to www/
+        run: node scripts/prepare-www.js
+      - name: Add Android project
+        run: npx cap add android
+      - name: Add deep link (Google login return)
+        run: node scripts/patch-android.js
+      - name: Sync Capacitor
+        run: npx cap sync android
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses || true
+      - name: Create local.properties
+        run: echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+      - name: Build debug APK
+        working-directory: user-app/android
+        run: chmod +x gradlew && ./gradlew assembleDebug
+      - name: Publish APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zevron-Randevu
+          path: user-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

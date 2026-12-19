@@ -1,0 +1,79 @@
+# Zevron AI Pro
+
+Oyun randevu ekosistemi: **herkese açık kullanıcı sitesi + mobil kullanıcı uygulaması (Zevron AI Randevu)**, **yalnızca Zevron'a özel yönetici uygulaması (Zevron Admin)** ve ortak **Node.js/SQLite sunucusu**. Tamamı ücretsiz katmanlarda çalışır (Render Free, GitHub Free, Brevo/Gmail). Proje sahibinin yeni e-posta hesabı: **zevronapp@gmail.com** (Brevo gönderen adresi, Google OAuth ve Gmail uygulama şifresi bu hesaba göre ayarlanır).
+
+## İlkeler
+- **Uydurma veri yok.** Kullanıcı, randevu ve mesaj tabloları boş başlar; her kayıt gerçek bir kullanıcı etkileşimidir.
+- **Tek istisna: oyun kataloğu.** `data/games.seed.json` ~1600 *gerçek* oyunun adını/kategorisini içerir (arama listesi içindir, kullanıcı verisi değildir). İstemezsen Admin → Katalog'dan silebilir veya dosyayı kaldırabilirsin.
+- **Admin yalnızca Zevron'a aittir.** Herkese açık sitede yönetici bağlantısı/butonu yoktur. `ADMIN_KEY` koda gömülü değildir; Zevron kendi cihazında girer, `X-Admin-Key` başlığıyla gider.
+- **Şifre sıfırlama / hesap kurtarma henüz yok.** Kullanıcılar şifrelerini saklamalıdır (arayüzde de yazar).
+- OTP kodları hiçbir API yanıtında, günlükte veya konsolda görünmez.
+
+## Klasörler
+| Yol | İş |
+|---|---|
+| `server.js`, `lib/` | Express 5 API, SSE, SQLite, katalog (FTS5), e-posta (Brevo/SMTP) |
+| `public/` | Kullanıcı sitesi (aynı kod APK içinde de çalışır) |
+| `admin-app/` | Yönetici PWA (manifest, sw.js, 192/512 ikon) — adres: `/admin` |
+| `user-app/` | Capacitor kabuğu: **Zevron AI Randevu** (`com.zevron.randevu`) |
+| `capacitor.config.json` | Admin APK (`com.zevron.admin`) |
+| `.github/workflows/` | `build-apk.yml` (Admin), `build-user-apk.yml` (Randevu) |
+| `data/games.seed.json` | Başlangıç oyun kataloğu |
+| `scripts/import-games.js` | Katalog içe aktarma CLI |
+
+## Kurulum (Render Free)
+1. Projeyi GitHub'a (özel depo) yükle.
+2. Render → New → Web Service → depoyu seç. Build: `npm install`, Start: `npm start`, Plan: Free.
+3. Environment bölümüne şunları ekle:
+   - `JWT_SECRET` (≥32 karakter rastgele), `ADMIN_KEY` (≥24 karakter rastgele) — **sohbete/depoya yazma**.
+   - E-posta (aşağıya bak): `BREVO_API_KEY` + `MAIL_FROM`.
+   - İsteğe bağlı: `AI_API_KEY`, `GOOGLE_CLIENT_ID/SECRET`, `VAPID_*`.
+4. Deploy et. `https://<servis>.onrender.com/api/health` tüm servis durumlarını ve katalog sayısını gösterir.
+5. Servis adresin `zevron-ai-pro.onrender.com` değilse `public/app.js` içindeki `PROD_URL` değerini güncelle.
+
+Yerelde: `cp .env.example .env`, değerleri doldur, `npm install`, `npm start` → http://localhost:3000
+
+## E-posta doğrulama (OTP)
+Kayıtta 6 haneli kod e-postayla gider (10 dk, tek kullanım, 5 yanlışta iptal, yeniden gönderme 60 sn). **E-posta servisi tanımlı değilse kayıt 503 döner** — sahte doğrulama yoktur.
+- **Render Free giden SMTP portlarını (25/465/587) engeller.** Bu yüzden önerilen yol **Brevo** (HTTPS API, ücretsiz ~300 e-posta/gün): hesap aç → gönderen adresi doğrula (ör. `zevronapp@gmail.com`) → API anahtarı üret → `BREVO_API_KEY` ve `MAIL_FROM`.
+- Gmail SMTP (uygulama şifresi, ~500/gün) yalnızca yerelde veya SMTP'ye izin veren barındırmada çalışır: `SMTP_USER`, `SMTP_PASS` (+ gerekirse `SMTP_FROM`).
+- Günlük limit dolarsa kullanıcıya anlaşılır Türkçe/İngilizce hata gösterilir.
+
+## Google ile giriş (isteğe bağlı)
+Google Cloud Console → OAuth istemcisi (Web). Yetkili yönlendirme adresi: `https://<servis>.onrender.com/api/auth/google/callback`. `GOOGLE_CLIENT_ID/SECRET` tanımla. Uygulamada giriş sistem tarayıcısında açılır (Google gömülü WebView'i engeller) ve `zevronrandevu://oauth` derin bağlantısıyla geri döner.
+
+## Oyun kataloğu
+- Tablolar: `games`, `game_categories`; arama FTS5 (Türkçe I/İ uyumlu, önek eşleşmeli), olmazsa LIKE yedeği.
+- Herkese açık: `GET /api/games?q=&category=&platform=&page=&limit<=50&sort=`, `GET /api/games/categories`, `GET /api/games/:slug`.
+- **100.000+ oyuna ölçekleme:** Dahili liste ~1600 oyundur; 100 bin+ gerçek veriyi sen sağlarsın. Üç yol:
+  1. Admin → Katalog → JSON/CSV içe aktar (dosya ≤10 MB; büyük listeleri parçala).
+  2. `node scripts/import-games.js oyunlar.csv` (CSV başlıkları: `name,category,platform,id_label,needs_id,icon,aliases`).
+  3. `data/games.extra*.json|csv` dosyalarını depoya koy; **katalog boşsa** açılışta otomatik yüklenir.
+- Yalnızca ~32 oyunun marka simgesi vardır (Simple Icons); diğerleri harf kutusu gösterir. Simge adresini Admin'den ekleyebilirsin.
+
+## Randevu kuralları
+Geçmiş zaman engellenir; süre 1/2/3 saat; çakışma uyarısı; kullanıcı yalnızca **bekleyen** randevuyu iptal eder; bitiş saati geçen bekleyenler otomatik **Süresi geçti**; yaklaşanlar önce listelenir. Admin tek randevuyu veya tümünü silebilir (onaylı).
+
+## Android APK'ları (GitHub Actions)
+Depoya push edince yalnızca ilgili klasör değişmişse ilgili iş akışı çalışır (`paths` filtresi). İndirmek için: GitHub → **Actions** → son başarılı çalışma → **Artifacts**:
+- **Zevron-Admin** → Zevron'un yönetici uygulaması (`com.zevron.admin`)
+- **Zevron-Randevu** → kullanıcı uygulaması (`com.zevron.randevu`)
+Bunlar *debug* APK'dır; telefonda "bilinmeyen kaynaklardan yükleme"ye izin ver. Alternatif: `admin-app/` PWA'sını PWABuilder.com'a verip APK üretebilirsin (manifest ve `sw.js` hazırdır).
+
+## Ücretsiz katman sınırları (dürüst notlar)
+- **Render Free uyur** (~50 sn ilk açılış): arayüz "Sunucu uyanıyor…" bandı gösterir. Ücretsiz bir ping servisiyle (ör. UptimeRobot, `/api/health`) uyanık tutabilirsin.
+- **Disk geçicidir:** SQLite dosyası her yeniden dağıtımda/uykudan sonra **sıfırlanabilir** (kullanıcılar ve randevular silinir). Kalıcılık için ücretli kalıcı disk (`DATA_PERSISTENT=true`) veya harici veritabanı gerekir; bu ücretsiz planda çözülemez.
+- GitHub Actions: ayda 2000 dk (özel depo). Brevo ~300/gün, Gmail ~500/gün.
+- **Web Push** Android WebView'de çalışmaz; APK içinde anlık uyarı **ses + titreşim + 5 sn'lik yoklama** ile gelir. Push, PWA olarak Chrome'da çalışır (VAPID gerekir).
+- CORS: `CORS_ORIGIN=*` varsayılan; istersen alan adınla sınırla (APK kökenleri otomatik izinlidir).
+
+## Animasyonlar
+Tüm animasyonlar saf CSS (`public/style.css`, `admin-app/style.css`) ile yapılır; harici kütüphane yoktur. Yalnızca `transform` ve `opacity` canlandırılır. `prefers-reduced-motion: reduce` altında tüm animasyonlar kapanır. Kısa yorumlar CSS içindedir.
+
+## Manuel test
+1. `/api/health` → `ok:true`, `games:1638`.
+2. Siteden kayıt ol → e-postadaki kodu gir → giriş yapılır.
+3. Katalogda "valo" ara → VALORANT'ı seç, Riot ID gir, tarih/süre seç → "Davet gönder".
+4. `/admin` → sunucu adresi + `ADMIN_KEY` → kart ses/titreşimle düşer → "Onayla" → kullanıcı sayfasında yenilemeden durum + mesaj görünür.
+5. Sohbete "Yarın akşam CS2 atalım mı? 21.30" yaz → randevu oluşur.
+6. Kullanıcıda "İptal et", admin'de "Sil" / "Tüm randevuları sil" dene.

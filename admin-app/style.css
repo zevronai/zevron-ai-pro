@@ -1,0 +1,107 @@
+*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#eef2ff;font:15px system-ui,sans-serif;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+main{max-width:680px;margin:0 auto;padding:22px 0}
+header{display:flex;align-items:center;gap:12px;margin-bottom:25px}
+header small{display:block;color:#9aa7c0;font-size:10px;letter-spacing:2px}
+header #refresh{margin-left:auto}
+.logo{width:45px;height:45px;border-radius:14px;background:linear-gradient(135deg,#46d9c2,#5d9cf8);display:grid;place-items:center;font-size:24px;font-weight:900;color:#06201c}
+.panel,.card{background:#151d31;border:1px solid #2a3651;border-radius:18px;padding:20px;margin:14px 0}
+h1{font-size:23px;margin:5px 0 15px}
+p{color:#b3bfd3;line-height:1.5}
+label{display:grid;gap:7px;color:#b3bfd3;margin:14px 0}
+input,textarea{background:#0b1020;border:1px solid #33415e;border-radius:10px;padding:13px;color:#fff;font:inherit;width:100%}
+button{border:0;border-radius:11px;padding:12px 15px;background:#6b5cf0;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.6}
+:focus-visible{outline:2px solid #46d9c2;outline-offset:2px}
+.secondary{background:#293550}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.badge{display:inline-block;background:#f0b44b;color:#1b1300;border-radius:99px;padding:2px 10px;font-size:13px;vertical-align:middle}
+.card h3{margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card.pending{border-color:#f0b44b88}
+.meta{color:#b3bfd3;font-size:13px;overflow-wrap:anywhere}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.actions button{font-size:13px}
+.actions .reject{background:#a84a60}
+.actions .ok{background:#1f8f7e}
+.actions .quick{background:#293550}
+.reply{margin-top:12px;display:grid;gap:8px}
+.reply textarea{min-height:75px}
+.empty{color:#b3bfd3;text-align:center;padding:30px}
+.status{font-size:12px;border-radius:99px;padding:3px 9px;background:#f0b44b22;color:#f0b44b}
+.status.approved{background:#46d9c222;color:#46d9c2}
+.status.rejected{background:#ff686822;color:#ff8585}
+#connect-msg,#dash-msg{color:#ff9a9a;min-height:20px;margin:6px 0}
+.wake{position:sticky;top:0;z-index:20;margin:0 -16px;background:#f0b44b;color:#1b1300;text-align:center;padding:10px 14px;font-weight:600;font-size:14px}
+[hidden]{display:none!important}
+.spinner{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;vertical-align:-2px;animation:spin .7s linear infinite}
+@media(max-width:420px){.actions{grid-template-columns:1fr}}
+
+/* Sekmeler, katalog, tehlikeli işlemler */
+.tabs{display:flex;gap:8px;margin:6px 0 10px}
+.tab{flex:1;background:#151d31;border:1px solid #2a3651}
+.tab.active{border-color:#6b5cf0;background:#6b5cf033}
+.toprow{display:flex;gap:8px;flex-wrap:wrap}
+.danger{background:#a84a60}
+.filters{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin:8px 0}
+select{background:#0b1020;border:1px solid #33415e;border-radius:10px;padding:12px;color:#fff;font:inherit;width:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.check{display:flex;align-items:center;gap:8px}.check input{width:auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.grow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border:1px solid #2a3651;border-radius:12px;background:#151d31;margin:8px 0}
+.grow small{display:block;color:#9aa7c0;margin-top:2px}
+.gbtn{display:flex;gap:6px;flex-shrink:0}.gbtn button{padding:8px 11px;font-size:13px}
+.wide{width:100%;margin:6px 0}
+.del{margin-top:10px;text-align:right}.del button{padding:8px 12px;font-size:13px}
+.muted{color:#9aa7c0;font-weight:400;font-size:14px}
+.okmsg{color:#46d9c2}
+#imp-msg{min-height:20px}
+input[type=file]{padding:10px;margin-bottom:8px}
+
+/* ANİMASYONLAR — yalnızca transform/opacity; reduced-motion'da kapanır */
+/* fadeUp: kart ve panel girişi */
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+/* fadeIn: liste satırları */
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+/* fadeOut: silinen öğe (250 ms) */
+@keyframes fadeOut{to{opacity:0;transform:scale(.97)}}
+/* shake: hata */
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+/* pulse: yeni bekleyen randevu kartı ve uyanma göstergesi */
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
+/* spin: yükleniyor */
+@keyframes spin{to{transform:rotate(360deg)}}
+body{animation:fadeIn .3s ease both}
+.panel,.card,.grow,.empty{animation:fadeUp .35s cubic-bezier(.22,1,.36,1) both}
+/* Dashboard kartları sırayla gelir: ilk 12 kart, 60 ms arayla */
+#cards>.card:nth-child(1){animation-delay:0ms}
+#cards>.card:nth-child(2){animation-delay:60ms}
+#cards>.card:nth-child(3){animation-delay:120ms}
+#cards>.card:nth-child(4){animation-delay:180ms}
+#cards>.card:nth-child(5){animation-delay:240ms}
+#cards>.card:nth-child(6){animation-delay:300ms}
+#cards>.card:nth-child(7){animation-delay:360ms}
+#cards>.card:nth-child(8){animation-delay:420ms}
+#cards>.card:nth-child(9){animation-delay:480ms}
+#cards>.card:nth-child(10){animation-delay:540ms}
+#cards>.card:nth-child(11){animation-delay:600ms}
+#cards>.card:nth-child(12){animation-delay:660ms}
+/* Onay/red/sil sonrası kart yeniden fadeUp ile çizilir */
+.card.updated{animation:fadeUp .35s ease both}
+/* Liste temizlendikten sonra fadeIn */
+#cards.cleared{animation:fadeIn .3s ease both}
+#dashboard{animation:fadeUp .4s ease both}
+.card.fresh{animation:fadeUp .35s ease both,pulse .7s ease .35s 2}
+.card.leaving,.grow.leaving{animation:fadeOut .25s ease forwards;pointer-events:none}
+.card.shake,.shake{animation:shake .4s ease}
+.wake{animation:pulse 1.6s ease infinite}
+.spinner{animation:spin .7s linear infinite}
+button{transition:transform .14s ease,opacity .14s ease,filter .14s ease,box-shadow .14s ease}
+button:hover{will-change:transform;transform:translateY(-1px);filter:brightness(1.08)}
+button:active{transform:scale(.96)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#6b5cf0;box-shadow:0 0 0 3px #6b5cf044}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0ms!important;transition-duration:.001ms!important}
+  .spinner{animation-duration:2s!important;animation-iteration-count:infinite!important}
+}
+@media(max-width:420px){.two,.filters{grid-template-columns:1fr}}

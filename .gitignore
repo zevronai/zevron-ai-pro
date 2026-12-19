@@ -1,0 +1,80 @@
+# ============================================
+# Zevron AI Pro — .gitignore
+# ============================================
+
+# --- Bağımlılıklar ---
+node_modules/
+.npm/
+.cache/
+.pnpm-store/
+
+# --- Ortam ve sırlar ---
+.env
+.env.*
+!.env.example
+
+# --- Veritabanı (gerçek kullanıcı verisi — asla commit edilmez) ---
+data/*
+!data/games.seed.json
+!data/games.extra*.json
+!data/games.extra*.csv
+*.sqlite*
+*.sqlite-journal
+*.db
+*.db-wal
+*.db-shm
+
+# --- Android / Capacitor üretilen dosyalar ---
+android/
+admin-app/android/
+admin-app/ios/
+admin-app/.capacitor/
+user-app/android/
+user-app/www/
+user-app/node_modules/
+user-app/package-lock.json
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+
+# --- Derleme çıktıları ---
+dist/
+build/
+coverage/
+.nyc_output/
+
+# --- Loglar ---
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Editör / IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- İşletim sistemi ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# --- Barındırma yerel ayarları ---
+.render/
+.railway/
+.vercel/
+.netlify/
+
+# --- Geçici ---
+tmp/
+temp/
+*.tmp
+
+# --- Freebuff Desktop ---
+.freebuff/

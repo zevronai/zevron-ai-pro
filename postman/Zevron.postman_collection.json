@@ -1,0 +1,265 @@
+{
+  "info": {
+    "name": "Zevron AI Pro API",
+    "description": "Zevron API istekleri. baseUrl, adminKey, userToken değerlerini koleksiyon değişkenlerinden doldur.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://zevron-ai-pro.onrender.com" },
+    { "key": "adminKey", "value": "" },
+    { "key": "userToken", "value": "" },
+    { "key": "email", "value": "" },
+    { "key": "username", "value": "" },
+    { "key": "password", "value": "" },
+    { "key": "verifyCode", "value": "" },
+    { "key": "appointmentId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Herkese Acik",
+      "item": [
+        {
+          "name": "Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('durum 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('ok true', function () { pm.expect(pm.response.json().ok).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/health"
+          }
+        },
+        {
+          "name": "Oyun Ara (q=valo)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/games?q=valo&limit=10&sort=name",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "games"],
+              "query": [
+                { "key": "q", "value": "valo" },
+                { "key": "limit", "value": "10" },
+                { "key": "sort", "value": "name" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Kategoriler",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/games/categories"
+          }
+        },
+        {
+          "name": "Oyun Detayi (slug)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/games/valorant"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kullanici",
+      "item": [
+        {
+          "name": "Kayit Ol",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('durum 201', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register"
+          }
+        },
+        {
+          "name": "E-postayi Dogrula",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.token) { pm.collectionVariables.set('userToken', j.token); }",
+                  "pm.test('durum 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"username\": \"{{username}}\",\n  \"code\": \"{{verifyCode}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/verify-email"
+          }
+        },
+        {
+          "name": "Giris Yap",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.token) { pm.collectionVariables.set('userToken', j.token); }",
+                  "pm.test('durum 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Profilim",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": "{{baseUrl}}/api/me"
+          }
+        },
+        {
+          "name": "Randevu Olustur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j.appointment && j.appointment.id) { pm.collectionVariables.set('appointmentId', j.appointment.id); }",
+                  "pm.test('durum 201', function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{userToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"game_slug\": \"valorant\",\n  \"player_id\": \"Oyuncu#TR1\",\n  \"duration_hours\": 2,\n  \"start_at\": \"2026-12-21T21:30:00+03:00\",\n  \"note\": \"Postman testi\"\n}"
+            },
+            "url": "{{baseUrl}}/api/appointments/book"
+          }
+        },
+        {
+          "name": "Randevularim",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": "{{baseUrl}}/api/appointments"
+          }
+        },
+        {
+          "name": "Sohbet",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{userToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Yarin aksam CS2 atalim mi? 21.30\",\n  \"tz_offset\": -180\n}"
+            },
+            "url": "{{baseUrl}}/api/chat"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Yonetici",
+      "item": [
+        {
+          "name": "Tum Randevular",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('durum 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Admin-Key", "value": "{{adminKey}}" }],
+            "url": "{{baseUrl}}/api/admin/appointments"
+          }
+        },
+        {
+          "name": "Randevuyu Onayla (reply)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Admin-Key", "value": "{{adminKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"approved\",\n  \"reply\": \"Randevun onaylandi. 21.30'da gorusuruz.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/admin/appointments/{{appointmentId}}/reply"
+          }
+        },
+        {
+          "name": "Admin Oyun Ara",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Admin-Key", "value": "{{adminKey}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/games?q=valo&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "games"],
+              "query": [
+                { "key": "q", "value": "valo" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

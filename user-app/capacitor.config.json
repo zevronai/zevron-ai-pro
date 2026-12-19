@@ -1,0 +1,7 @@
+{
+  "appId": "com.zevron.randevu",
+  "appName": "Zevron AI Randevu",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false }
+}
