@@ -27,7 +27,7 @@ Oyun randevu ekosistemi: **herkese açık kullanıcı sitesi + mobil kullanıcı
 3. Environment bölümüne şunları ekle:
    - `JWT_SECRET` (≥32 karakter rastgele), `ADMIN_KEY` (≥24 karakter rastgele) — **sohbete/depoya yazma**.
    - E-posta (aşağıya bak): `BREVO_API_KEY` + `MAIL_FROM`.
-   - İsteğe bağlı: `AI_API_KEY`, `GOOGLE_CLIENT_ID/SECRET`, `VAPID_*`.
+   - İsteğe bağlı: `ADMIN_EMAIL` (varsayılan `zevronapp@gmail.com`), `AI_API_KEY`, `GOOGLE_CLIENT_ID/SECRET`, `VAPID_*`.
 4. Deploy et. `https://<servis>.onrender.com/api/health` tüm servis durumlarını ve katalog sayısını gösterir.
 5. Servis adresin `zevron-ai-pro.onrender.com` değilse `public/app.js` içindeki `PROD_URL` değerini güncelle.
 
@@ -39,12 +39,13 @@ Kayıtta 6 haneli kod e-postayla gider (10 dk, tek kullanım, 5 yanlışta iptal
 - **Render Free giden SMTP portlarını (25/465/587) engeller.** Bu yüzden önerilen yol **Brevo** (HTTPS API, ücretsiz ~300 e-posta/gün): hesap aç → gönderen adresi doğrula (ör. `zevronapp@gmail.com`) → API anahtarı üret → `BREVO_API_KEY` ve `MAIL_FROM`.
 - Gmail SMTP (uygulama şifresi, ~500/gün) yalnızca yerelde veya SMTP'ye izin veren barındırmada çalışır: `SMTP_USER`, `SMTP_PASS` (+ gerekirse `SMTP_FROM`).
 - Günlük limit dolarsa kullanıcıya anlaşılır Türkçe/İngilizce hata gösterilir.
+- **Yönetici bildirimi:** Yeni randevu (form veya sohbet) ve kullanıcı iptallerinde `ADMIN_EMAIL` adresine (varsayılan `zevronapp@gmail.com`) e-posta gider; admin uygulaması kapalıyken de haber alınır. E-posta servisi tanımlı değilse bildirim sessizce atlanır, randevu akışı bozulmaz.
 
 ## Google ile giriş (isteğe bağlı)
 Google Cloud Console → OAuth istemcisi (Web). Yetkili yönlendirme adresi: `https://<servis>.onrender.com/api/auth/google/callback`. `GOOGLE_CLIENT_ID/SECRET` tanımla. Uygulamada giriş sistem tarayıcısında açılır (Google gömülü WebView'i engeller) ve `zevronrandevu://oauth` derin bağlantısıyla geri döner.
 
 ## Oyun kataloğu
-- Tablolar: `games`, `game_categories`; arama FTS5 (Türkçe I/İ uyumlu, önek eşleşmeli), olmazsa LIKE yedeği.
+- Tablolar: `games`, `game_categories`; arama FTS5 (Türkçe I/İ uyumlu, önek eşleşmeli), olmazsa LIKE yedeği. `sort=relevance` sonuçları puanlar: tam ad/alias/slug eşleşmeleri, ad başlangıcı ve kısa adlar önce gelir (ör. "valo" → VALORANT).
 - Herkese açık: `GET /api/games?q=&category=&platform=&page=&limit<=50&sort=`, `GET /api/games/categories`, `GET /api/games/:slug`.
 - **100.000+ oyuna ölçekleme:** Dahili liste ~1600 oyundur; 100 bin+ gerçek veriyi sen sağlarsın. Üç yol:
   1. Admin → Katalog → JSON/CSV içe aktar (dosya ≤10 MB; büyük listeleri parçala).

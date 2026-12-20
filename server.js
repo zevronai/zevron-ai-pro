@@ -571,6 +571,18 @@ function overlap(start, end) {
   return db.prepare(`SELECT id FROM appointments WHERE status IN ('pending','approved') AND start_at IS NOT NULL
     AND datetime(start_at)<datetime(?) AND datetime(COALESCE(end_at,start_at))>datetime(?) LIMIT 1`).get(endIso, start);
 }
+// Yöneticiye e-posta bildirimi (admin uygulaması kapalıyken de haber versin)
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'zevronapp@gmail.com').trim().slice(0, 254);
+const mailDate = iso => {
+  if (!iso) return 'Belirtilmedi';
+  try { return new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Istanbul' }).format(new Date(iso)) + ' (Türkiye saati)'; }
+  catch { return String(iso); }
+};
+function notifyAdmin(subject, lines) {
+  if (!mailer.enabled || !ADMIN_EMAIL) return; // e-posta servisi yoksa randevu akışını bozma
+  const text = [...lines, '', `Yönetici uygulaması: ${BASE_URL}/admin-app/`].join('\n');
+  mailer.sendText(ADMIN_EMAIL, `[Zevron] ${subject}`, text).catch(e => console.error('[admin-mail] gönderilemedi:', e.kind || e.message));
+}
 async function pushAdmins(payload) {
   if (!pushEnabled) return;
   for (const s of db.prepare('SELECT * FROM push_subscriptions').all()) {
@@ -613,6 +625,14 @@ app.post('/api/appointments/book', auth, async (req, res) => {
     .run(req.user.id, g.name, g.slug, hours * 60, `${g.name} · ${playerId}${note ? ' · ' + note : ''}`, start_at, end_at, 'pending');
   const appointment = apptById(info.lastInsertRowid);
   addMessage(req.user.id, appointment.id, 'zevron', msgOf(req, 'bookWelcome'));
+  notifyAdmin(`Yeni oyun daveti: ${g.name}`, [
+    `Kullanıcı: ${req.user.username} (${req.user.email})`,
+    `Oyun: ${g.name}`,
+    `Oyuncu bilgisi: ${appointment.requested_text}`,
+    `Tarih: ${mailDate(start_at)}`,
+    `Randevu No: #${appointment.id}`,
+    ...(conflict ? ['Not: Bu saatte başka bir randevu var (çakışma).'] : [])
+  ]);
   emit('appointment', appointment);
   await pushAdmins({ title: 'Yeni oyun daveti', body: `${req.user.username}: ${g.name} (${playerId})`, appointmentId: appointment.id, url: '/admin-app/' });
   res.status(201).json({ appointment, conflict: !!conflict });
@@ -636,6 +656,14 @@ app.post('/api/chat', auth, async (req, res) => {
   const appointment = apptById(info.lastInsertRowid);
   const reply = msgOf(req, conflict ? 'chatConflict' : 'chatPending');
   addMessage(req.user.id, appointment.id, 'zevron', reply);
+  notifyAdmin(`Yeni oyun daveti (sohbet): ${intent.game.name}`, [
+    `Kullanıcı: ${req.user.username} (${req.user.email})`,
+    `Oyun: ${intent.game.name}`,
+    `Mesaj: ${message}`,
+    `Tarih: ${mailDate(intent.start_at)}`,
+    `Randevu No: #${appointment.id}`,
+    ...(conflict ? ['Not: Bu zaman aralığında başka bir randevu var (çakışma).'] : [])
+  ]);
   emit('appointment', appointment);
   await pushAdmins({ title: 'Yeni oyun randevusu', body: `${req.user.username}: ${intent.game.name}`, appointmentId: appointment.id, url: '/admin-app/' });
   res.status(201).json({ appointment, reply, conflict: !!conflict });
@@ -656,6 +684,12 @@ app.delete('/api/appointments/:id', auth, async (req, res) => {
   if (ap.status !== 'pending') return fail(req, res, 409, 'notCancellable');
   db.prepare("UPDATE appointments SET status='cancelled', updated_at=CURRENT_TIMESTAMP WHERE id=?").run(ap.id);
   const updated = apptById(ap.id);
+  notifyAdmin(`Randevu iptal edildi: ${ap.game}`, [
+    `Kullanıcı: ${req.user.username} (${req.user.email})`,
+    `Oyun: ${ap.game}`,
+    `Tarih: ${mailDate(ap.start_at)}`,
+    `Randevu No: #${ap.id}`
+  ]);
   emit('appointment_update', updated);
   await pushAdmins({ title: 'Randevu iptal edildi', body: `${req.user.username}: ${ap.game}`, appointmentId: ap.id, url: '/admin-app/' });
   res.json(updated);
