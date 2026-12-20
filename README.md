@@ -6,7 +6,7 @@ Oyun randevu ekosistemi: **herkese açık kullanıcı sitesi + mobil kullanıcı
 - **Uydurma veri yok.** Kullanıcı, randevu ve mesaj tabloları boş başlar; her kayıt gerçek bir kullanıcı etkileşimidir.
 - **Tek istisna: oyun kataloğu.** `data/games.seed.json` ~1600 *gerçek* oyunun adını/kategorisini içerir (arama listesi içindir, kullanıcı verisi değildir). İstemezsen Admin → Katalog'dan silebilir veya dosyayı kaldırabilirsin.
 - **Admin yalnızca Zevron'a aittir.** Herkese açık sitede yönetici bağlantısı/butonu yoktur. `ADMIN_KEY` koda gömülü değildir; Zevron kendi cihazında girer, `X-Admin-Key` başlığıyla gider.
-- **Şifre sıfırlama / hesap kurtarma henüz yok.** Kullanıcılar şifrelerini saklamalıdır (arayüzde de yazar).
+- **Şifre sıfırlama vardır.** Giriş ekranındaki "Şifremi unuttum" ile e-postaya gelen 6 haneli kodla yeni şifre belirlenir (10 dk, tek kullanım, 5 yanlışta iptal, 60 sn bekleme).
 - OTP kodları hiçbir API yanıtında, günlükte veya konsolda görünmez.
 
 ## Klasörler
@@ -35,6 +35,7 @@ Yerelde: `cp .env.example .env`, değerleri doldur, `npm install`, `npm start` �
 
 ## E-posta doğrulama (OTP)
 Kayıtta 6 haneli kod e-postayla gider (10 dk, tek kullanım, 5 yanlışta iptal, yeniden gönderme 60 sn). **E-posta servisi tanımlı değilse kayıt 503 döner** — sahte doğrulama yoktur.
+**Şifre sıfırlama:** Giriş ekranında "Şifremi unuttum" → **Kod gönder** → e-postadaki 6 haneli kod + yeni şifre → **Şifreyi güncelle**. Kod doğrulama koduyla aynı kurallara tabidir. Kayıtlı olmayan e-postaya da aynı "gönderildi" yanıtı döner (hesap varlığı belli edilmez). Şifre değişince kullanıcının `token_version` değeri artar; eski giriş token'ları, canlı bildirim bağlantıları ve eski oturumlar geçersiz olur, kullanıcı yeni şifresiyle tekrar giriş yapar.
 - **Render Free giden SMTP portlarını (25/465/587) engeller.** Bu yüzden önerilen yol **Brevo** (HTTPS API, ücretsiz ~300 e-posta/gün): hesap aç → gönderen adresi doğrula (ör. `zevronapp@gmail.com`) → API anahtarı üret → `BREVO_API_KEY` ve `MAIL_FROM`.
 - Gmail SMTP (uygulama şifresi, ~500/gün) yalnızca yerelde veya SMTP'ye izin veren barındırmada çalışır: `SMTP_USER`, `SMTP_PASS` (+ gerekirse `SMTP_FROM`).
 - Günlük limit dolarsa kullanıcıya anlaşılır Türkçe/İngilizce hata gösterilir.
@@ -73,6 +74,7 @@ Tüm animasyonlar saf CSS (`public/style.css`, `admin-app/style.css`) ile yapıl
 ## Manuel test
 1. `/api/health` → `ok:true`, `games:1638`.
 2. Siteden kayıt ol → e-postadaki kodu gir → giriş yapılır.
+2b. Çıkış yap → "Giriş Yap" → "Şifremi unuttum" → e-postadaki kodu ve yeni şifreyi gir → yeni şifreyle giriş yap.
 3. Katalogda "valo" ara → VALORANT'ı seç, Riot ID gir, tarih/süre seç → "Davet gönder".
 4. `/admin` → sunucu adresi + `ADMIN_KEY` → kart ses/titreşimle düşer → "Onayla" → kullanıcı sayfasında yenilemeden durum + mesaj görünür.
 5. Sohbete "Yarın akşam CS2 atalım mı? 21.30" yaz → randevu oluşur.

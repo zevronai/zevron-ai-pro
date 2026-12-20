@@ -12,6 +12,8 @@
     { "key": "username", "value": "" },
     { "key": "password", "value": "" },
     { "key": "verifyCode", "value": "" },
+    { "key": "resetCode", "value": "" },
+    { "key": "newPassword", "value": "" },
     { "key": "appointmentId", "value": "" }
   ],
   "item": [
@@ -118,6 +120,30 @@
               "raw": "{\n  \"email\": \"{{email}}\",\n  \"username\": \"{{username}}\",\n  \"code\": \"{{verifyCode}}\"\n}"
             },
             "url": "{{baseUrl}}/api/auth/verify-email"
+          }
+        },
+        {
+          "name": "Sifre Sifirlama Kodu Iste",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/forgot-password"
+          }
+        },
+        {
+          "name": "Sifreyi Sifirla",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{resetCode}}\",\n  \"password\": \"{{newPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/reset-password"
           }
         },
         {

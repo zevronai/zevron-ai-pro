@@ -65,6 +65,9 @@
       <button class="primary" type="submit" id="auth-submit"></button>
     </form>
     <p id="auth-msg" class="notice" role="alert"></p>
+    <div class="row" id="forgot-wrap" hidden>
+      <button id="forgot-btn" class="ghost" type="button" data-i18n="forgot"></button>
+    </div>
     <p id="login-note" class="notice" data-i18n="noRecovery" hidden></p>
   </section>
 
@@ -84,6 +87,29 @@
     <div class="row">
       <button id="resend-code" class="ghost" type="button"></button>
       <button id="verify-back" class="ghost" type="button" data-i18n="back"></button>
+    </div>
+  </section>
+
+  <section id="reset-wrap" class="panel" hidden>
+    <h2 data-i18n="forgotTitle"></h2>
+    <p class="muted" data-i18n="forgotText"></p>
+    <form id="reset-form">
+      <label><span data-i18n="email"></span>
+        <input id="reset-email" type="email" required autocomplete="email">
+      </label>
+      <label><span data-i18n="resetCode"></span>
+        <input id="reset-code" inputmode="numeric" maxlength="6" pattern="\d{6}" autocomplete="one-time-code" required>
+      </label>
+      <label><span data-i18n="newPassword"></span>
+        <input id="reset-password" type="password" minlength="10" maxlength="128" required autocomplete="new-password">
+      </label>
+      <p class="notice" data-i18n="pwHint"></p>
+      <button class="primary" type="submit" id="reset-submit" data-i18n="resetBtn"></button>
+    </form>
+    <p id="reset-msg" class="notice" role="alert"></p>
+    <div class="row">
+      <button id="reset-resend" class="ghost" type="button"></button>
+      <button id="reset-back" class="ghost" type="button" data-i18n="back"></button>
     </div>
   </section>
 

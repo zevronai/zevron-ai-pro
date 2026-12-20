@@ -53,6 +53,8 @@ const MSG = {
   codeTooMany: ['Çok fazla yanlış deneme. Kod iptal edildi, lütfen yeni kod iste.', 'Too many wrong attempts. The code was cancelled; please request a new one.'],
   noPending: ['Bu bilgilerle doğrulama bekleyen hesap yok.', 'No account is waiting for verification with these details.'],
   wait60: ['Yeni kod için 60 saniye bekle.', 'Wait 60 seconds before requesting a new code.'],
+  resetSent: ['Eğer bu e-posta kayıtlıysa şifre sıfırlama kodu gönderildi. Gelen kutunu ve spam klasörünü kontrol et.', 'If this email is registered, a password reset code was sent. Check your inbox and spam folder.'],
+  resetDone: ['Şifren güncellendi. Yeni şifrenle giriş yapabilirsin.', 'Your password was updated. You can sign in with your new password.'],
   loginBad: ['E-posta veya şifre hatalı.', 'Wrong email or password.'],
   notVerified: ['E-posta doğrulanmadı. Lütfen e-postana gelen kodu gir.', 'Email not verified. Please enter the code sent to your email.'],
   sessionBad: ['Oturum geçersiz veya süresi dolmuş.', 'Session is invalid or expired.'],
@@ -106,6 +108,7 @@ CREATE TABLE IF NOT EXISTS users (
  email TEXT NOT NULL UNIQUE, password_hash TEXT, discord_id TEXT DEFAULT '',
  avatar TEXT DEFAULT '', provider TEXT DEFAULT 'local', provider_id TEXT,
  email_verified INTEGER NOT NULL DEFAULT 0,
+ token_version INTEGER NOT NULL DEFAULT 0,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS appointments (
@@ -135,10 +138,19 @@ CREATE INDEX IF NOT EXISTS idx_appt_user ON appointments(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_msg_user ON messages(user_id, id);
 CREATE INDEX IF NOT EXISTS idx_code_user ON email_codes(user_id, used);
 CREATE INDEX IF NOT EXISTS idx_code_email ON email_codes(email, used);
+CREATE TABLE IF NOT EXISTS password_resets (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ code_hash TEXT NOT NULL, expires_at TEXT NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_reset_user ON password_resets(user_id, used);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_ci ON users(lower(username));
 `);
 try { db.prepare('ALTER TABLE appointments ADD COLUMN game_slug TEXT').run(); } catch {}
 try { db.prepare('ALTER TABLE appointments ADD COLUMN duration_min INTEGER NOT NULL DEFAULT 120').run(); } catch {}
+try { db.prepare('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0').run(); } catch {}
 db.pragma('busy_timeout = 5000');
 catalog.initCatalog(db);
 const catalogLoad = catalog.autoLoad(db); // tablo boşsa seed + data/games.extra* yüklenir (sistem verisi)
@@ -198,7 +210,8 @@ function emit(event, data) {
 // ---------- Yardımcılar ----------
 const clean = (v, max = 500) => String(v ?? '').trim().slice(0, max);
 const publicUser = u => ({ id: u.id, username: u.username, email: u.email, discord_id: u.discord_id || '', avatar: u.avatar || '' });
-const tokenFor = user => jwt.sign({ id: user.id, role: 'user' }, JWT_SECRET, { expiresIn: '30d' });
+// tv: kullanıcının token_version değeri; şifre sıfırlanınca artar ve eski token'lar geçersiz olur
+const tokenFor = user => jwt.sign({ id: user.id, role: 'user', tv: Number(user.token_version) || 0 }, JWT_SECRET, { expiresIn: '30d' });
 const makeUserToken = user => ({ token: tokenFor(user), user: publicUser(user) });
 const hashCode = code => crypto.createHash('sha256').update(String(code) + JWT_SECRET).digest('hex');
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
@@ -210,8 +223,9 @@ function auth(req, res, next) {
     const raw = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const decoded = jwt.verify(raw, JWT_SECRET);
     if (decoded.role !== 'user') throw new Error('role');
-    req.user = db.prepare('SELECT id, username, email, discord_id, avatar, email_verified FROM users WHERE id=?').get(decoded.id);
+    req.user = db.prepare('SELECT id, username, email, discord_id, avatar, email_verified, token_version FROM users WHERE id=?').get(decoded.id);
     if (!req.user || req.user.email_verified !== 1) throw new Error('user');
+    if ((Number(decoded.tv) || 0) !== (Number(req.user.token_version) || 0)) throw new Error('token'); // şifre sıfırlanmış
     next();
   } catch { fail(req, res, 401, 'sessionBad'); }
 }
@@ -245,6 +259,26 @@ async function issueCode(userId, email, username, lang) {
 }
 const recentCode = userId => {
   const row = db.prepare('SELECT created_at FROM email_codes WHERE user_id=? ORDER BY id DESC LIMIT 1').get(userId);
+  if (!row) return 0;
+  const wait = 60 - Math.floor((Date.now() - new Date(row.created_at).getTime()) / 1000);
+  return wait > 0 ? wait : 0;
+};
+// Şifre sıfırlama kodu: doğrulama koduyla aynı kurallar (10 dk, tek kullanım, 5 deneme, 60 sn bekleme)
+async function issueResetCode(user, lang) {
+  db.prepare('UPDATE password_resets SET used=1 WHERE user_id=? AND used=0').run(user.id);
+  const code = crypto.randomInt(100000, 1000000).toString();
+  const expires = new Date(Date.now() + 10 * 60_000).toISOString();
+  const info = db.prepare('INSERT INTO password_resets(user_id,code_hash,expires_at,created_at) VALUES(?,?,?,?)')
+    .run(user.id, hashCode(code), expires, nowIso());
+  try {
+    await mailer.sendCode(user.email, code, lang, 'reset');
+  } catch (e) {
+    db.prepare('UPDATE password_resets SET used=1 WHERE id=?').run(info.lastInsertRowid);
+    throw e;
+  }
+}
+const recentReset = userId => {
+  const row = db.prepare('SELECT created_at FROM password_resets WHERE user_id=? ORDER BY id DESC LIMIT 1').get(userId);
   if (!row) return 0;
   const wait = 60 - Math.floor((Date.now() - new Date(row.created_at).getTime()) / 1000);
   return wait > 0 ? wait : 0;
@@ -321,6 +355,53 @@ app.post('/api/auth/resend-code', authLimiter, async (req, res) => {
   try { await issueCode(user.id, email, username, langOf(req) ? 'en' : 'tr'); }
   catch (e) { return fail(req, res, e.kind === 'limit' || e.kind === 'network' ? 503 : 502, mailErrKey(e)); }
   res.json({ sent: true });
+});
+
+app.post('/api/auth/forgot-password', authLimiter, async (req, res) => {
+  if (!mailer.enabled) return fail(req, res, 503, 'mailOff');
+  const email = clean(req.body.email, 254).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(req, res, 400, 'badEmail');
+  const user = db.prepare("SELECT * FROM users WHERE email=? AND provider='local' AND email_verified=1").get(email);
+  if (!user) return res.json({ sent: true }); // hesabın var olup olmadığını belli etme
+  const wait = recentReset(user.id);
+  if (wait) return fail(req, res, 429, 'wait60', { retryAfter: wait });
+  try { await issueResetCode(user, langOf(req) ? 'en' : 'tr'); }
+  catch (e) { return fail(req, res, e.kind === 'limit' || e.kind === 'network' ? 503 : 502, mailErrKey(e)); }
+  res.json({ sent: true });
+});
+
+app.post('/api/auth/reset-password', authLimiter, async (req, res) => {
+  const email = clean(req.body.email, 254).toLowerCase(), code = clean(req.body.code, 6), password = String(req.body.password || '');
+  if (!/^\d{6}$/.test(code)) return fail(req, res, 400, 'codeFormat');
+  const user = db.prepare("SELECT * FROM users WHERE email=? AND provider='local' AND email_verified=1").get(email);
+  if (!user) return fail(req, res, 400, 'codeInvalid');
+  const row = db.prepare('SELECT * FROM password_resets WHERE user_id=? AND used=0 ORDER BY id DESC LIMIT 1').get(user.id);
+  if (!row) return fail(req, res, 400, 'codeInvalid');
+  if (new Date(row.expires_at).getTime() < Date.now()) {
+    db.prepare('UPDATE password_resets SET used=1 WHERE id=?').run(row.id);
+    return fail(req, res, 400, 'codeExpired');
+  }
+  const ok = crypto.timingSafeEqual(Buffer.from(hashCode(code)), Buffer.from(row.code_hash));
+  if (!ok) {
+    const attempts = row.attempts + 1;
+    db.prepare('UPDATE password_resets SET attempts=?, used=? WHERE id=?').run(attempts, attempts >= 5 ? 1 : 0, row.id);
+    return attempts >= 5 ? fail(req, res, 429, 'codeTooMany') : fail(req, res, 400, 'codeWrong');
+  }
+  const pwErr = validatePassword(password);
+  if (pwErr) return fail(req, res, 400, pwErr);
+  const hash = await bcrypt.hash(password, 12);
+  db.transaction(() => {
+    // token_version artır: eski giriş token'ları ve açık canlı bağlantılar geçersiz olur
+    db.prepare('UPDATE users SET password_hash=?, token_version=token_version+1 WHERE id=?').run(hash, user.id);
+    db.prepare('UPDATE password_resets SET used=1 WHERE user_id=? AND used=0').run(user.id);
+    db.prepare('UPDATE email_codes SET used=1 WHERE user_id=? AND used=0').run(user.id);
+  })();
+  for (const client of [...clients]) {
+    if (Number(client.userId) !== Number(user.id)) continue;
+    clients.delete(client);
+    try { client.res.end(); } catch {}
+  }
+  res.json({ reset: true });
 });
 
 app.post('/api/auth/login', authLimiter, async (req, res) => {
@@ -583,17 +664,20 @@ app.get('/api/messages', auth, (req, res) => res.json(db.prepare(
   `SELECT id, appointment_id, sender, body, ${TS('created_at')} AS created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100`).all(req.user.id).reverse()));
 
 // ---------- SSE köprüsü: 2 dk'lık event token ----------
+const tokenVersionOk = p => {
+  const u = db.prepare('SELECT token_version FROM users WHERE id=? AND email_verified=1').get(p.id);
+  return !!u && (Number(p.tv) || 0) === (Number(u.token_version) || 0);
+};
 function userFromBearer(req) {
   const p = jwt.verify((req.headers.authorization || '').replace(/^Bearer\s+/i, ''), JWT_SECRET);
   if (p.role !== 'user') throw new Error('role');
+  if (!tokenVersionOk(p)) throw new Error('token');
   return p;
 }
 app.post('/api/events-token', (req, res) => {
   try {
     const p = userFromBearer(req);
-    const u = db.prepare('SELECT id FROM users WHERE id=? AND email_verified=1').get(p.id);
-    if (!u) throw new Error('user');
-    res.json({ eventToken: jwt.sign({ id: p.id, role: 'events' }, JWT_SECRET, { expiresIn: '2m' }) });
+    res.json({ eventToken: jwt.sign({ id: p.id, role: 'events', tv: Number(p.tv) || 0 }, JWT_SECRET, { expiresIn: '2m' }) });
   } catch { fail(req, res, 401, 'sessionBad'); }
 });
 app.get('/api/events', (req, res) => {
@@ -602,6 +686,7 @@ app.get('/api/events', (req, res) => {
     // URL'de yalnızca kısa ömürlü "events" token kabul edilir; uzun ömürlü oturum token'ı yalnızca başlıkta
     eventUser = req.query.token ? jwt.verify(String(req.query.token), JWT_SECRET) : userFromBearer(req);
     if (!['user', 'events'].includes(eventUser.role) || (req.query.token && eventUser.role !== 'events')) throw new Error('role');
+    if (!tokenVersionOk(eventUser)) throw new Error('token'); // şifre sıfırlanınca eski canlı bağlantı token'ları da geçersiz
   } catch { return res.status(401).end(); }
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.flushHeaders();

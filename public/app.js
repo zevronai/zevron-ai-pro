@@ -29,7 +29,12 @@ const I18N = {
     pwHint: 'En az 10 karakter; küçük harf, büyük harf, rakam ve özel karakterden en az 3 türü kullan.',
     discord: 'Discord ID (isteğe bağlı)', avatar: 'Avatar URL (isteğe bağlı)',
     createAccount: 'Hesap oluştur', loginBtn: 'Giriş yap',
-    noRecovery: 'Not: Şifre sıfırlama / hesap kurtarma bu sürümde henüz yok. Şifreni güvenli bir yerde sakla.',
+    forgot: 'Şifremi unuttum', forgotTitle: 'Şifre sıfırlama',
+    forgotText: 'E-postana 6 haneli sıfırlama kodu gönderelim. Kod 10 dakika geçerlidir ve tek kullanımlıktır. Önce "Kod gönder"e bas.',
+    resetCode: 'Sıfırlama kodu', newPassword: 'Yeni şifre', resetBtn: 'Şifreyi güncelle', sendResetCode: 'Kod gönder',
+    resetSent: 'Eğer bu e-posta kayıtlıysa sıfırlama kodu gönderildi. Gelen kutunu ve spam klasörünü kontrol et.',
+    resetDone: 'Şifren güncellendi. Yeni şifrenle giriş yapabilirsin.',
+    noRecovery: 'Şifreni unuttuysan "Şifremi unuttum" ile e-posta kodunla yeni şifre belirleyebilirsin.',
     verifyTitle: 'E-posta doğrulama',
     verifyText: 'E-postana 6 haneli bir kod gönderdik. Kod 10 dakika geçerlidir ve tek kullanımlıktır. Spam klasörüne de bak.',
     verifyCode: 'Doğrulama kodu', verifyBtn: 'Doğrula',
@@ -77,7 +82,12 @@ const I18N = {
     pwHint: 'At least 10 characters; use at least 3 of: lowercase, uppercase, digit, symbol.',
     discord: 'Discord ID (optional)', avatar: 'Avatar URL (optional)',
     createAccount: 'Create account', loginBtn: 'Sign in',
-    noRecovery: 'Note: password reset / account recovery is not available yet in this version. Keep your password safe.',
+    forgot: 'Forgot password', forgotTitle: 'Password reset',
+    forgotText: 'We can send a 6-digit reset code to your email. The code is valid for 10 minutes and single-use. Press "Send code" first.',
+    resetCode: 'Reset code', newPassword: 'New password', resetBtn: 'Update password', sendResetCode: 'Send code',
+    resetSent: 'If this email is registered, a reset code was sent. Check your inbox and spam folder.',
+    resetDone: 'Your password was updated. You can sign in with your new password.',
+    noRecovery: 'Forgot your password? Use "Forgot password" to set a new one with an email code.',
     verifyTitle: 'Email verification',
     verifyText: 'We sent a 6-digit code to your email. It is valid for 10 minutes and single-use. Check your spam folder too.',
     verifyCode: 'Verification code', verifyBtn: 'Verify',
@@ -132,9 +142,9 @@ const store = {
 };
 let lang = store.get('zevron_lang') || ((navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'tr');
 let token = store.get('zevron_token');
-let mode = 'register', user = null, verifying = false, selectedGame = null;
+let mode = 'register', user = null, verifying = false, resetting = false, selectedGame = null;
 const cat = { q: '', category: '', platform: '', page: 0, pages: 1, total: 0, items: [], loading: false, seq: 0, cats: [] };
-let pendingEmail = '', es = null, esTimer = null, esFails = 0, cooldownTimer = null, healthPromise = null, healthInfo = null;
+let pendingEmail = '', es = null, esTimer = null, esFails = 0, cooldownTimer = null, resetCooldownTimer = null, healthPromise = null, healthInfo = null;
 
 const t = (key, vars = {}) => String(((I18N[lang] || I18N.tr)[key] ?? I18N.tr[key] ?? key)).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 const safe = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -205,7 +215,7 @@ function applyI18n() {
   document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   $('auth-submit').textContent = t(mode === 'login' ? 'loginBtn' : 'createAccount');
   $('lang').textContent = lang === 'tr' ? 'TR / EN' : 'EN / TR';
-  updateResendLabel();
+  updateResendLabel(); updateResetLabel();
   if (catalogBooted) { fillSelects(); renderGameGrid(false); }
   syncPlayerField();
   renderOauthNote();
@@ -327,8 +337,9 @@ async function bootCatalog() {
 
 // ---------- Ekran yönetimi ----------
 function render() {
-  $('auth').hidden = !!user || verifying;
+  $('auth').hidden = !!user || verifying || resetting;
   $('verify-wrap').hidden = !verifying || !!user;
+  $('reset-wrap').hidden = !resetting || !!user;
   $('app').hidden = !user;
   if (user) {
     $('who').textContent = user.username + ' · ' + user.email;
@@ -343,6 +354,7 @@ function setMode(m) {
   document.querySelectorAll('.tab').forEach(x => { const on = x.dataset.mode === m; x.classList.toggle('active', on); x.setAttribute('aria-selected', on); });
   ['username-wrap', 'discord-wrap', 'avatar-wrap', 'pw-hint'].forEach(id => { $(id).hidden = m === 'login'; });
   $('login-note').hidden = m !== 'login';
+  $('forgot-wrap').hidden = m !== 'login';
   $('username').required = m === 'register';
   $('password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
   $('auth-submit').textContent = t(m === 'login' ? 'loginBtn' : 'createAccount');
@@ -363,6 +375,13 @@ function startCooldown(sec) {
   tick(); cooldownTimer = setInterval(tick, 1000);
 }
 function updateResendLabel() { if (!cooldownTimer) $('resend-code').textContent = t('resend'); }
+function updateResetLabel() { if (!resetCooldownTimer) $('reset-resend').textContent = t('sendResetCode'); }
+function startResetCooldown(sec) {
+  clearInterval(resetCooldownTimer);
+  let left = sec; const btn = $('reset-resend');
+  const tick = () => { if (left <= 0) { clearInterval(resetCooldownTimer); resetCooldownTimer = null; btn.disabled = false; btn.textContent = t('sendResetCode'); return; } btn.disabled = true; btn.textContent = t('resendIn', { n: left }); left--; };
+  tick(); resetCooldownTimer = setInterval(tick, 1000);
+}
 
 async function finishLogin(r) {
   token = r.token; user = r.user; store.set('zevron_token', token);
@@ -412,6 +431,37 @@ $('resend-code').onclick = async () => {
 };
 $('verify-back').onclick = () => { verifying = false; render(); };
 $('logout').onclick = () => logout();
+
+// ---------- Şifre sıfırlama ----------
+$('forgot-btn').onclick = () => {
+  resetting = true; pendingEmail = $('email').value.trim();
+  $('reset-email').value = pendingEmail; $('reset-code').value = ''; $('reset-password').value = '';
+  msg('reset-msg', ''); render(); $('reset-email').focus();
+};
+$('reset-back').onclick = () => { resetting = false; render(); };
+$('reset-resend').onclick = async () => {
+  const emailEl = $('reset-email');
+  if (!emailEl.checkValidity()) return emailEl.reportValidity();
+  const btn = $('reset-resend'); btn.disabled = true; msg('reset-msg', '');
+  try {
+    await api('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email: emailEl.value.trim() }) });
+    msg('reset-msg', t('resetSent'), 'ok'); startResetCooldown(60);
+  } catch (err) {
+    msg('reset-msg', err.message, 'err');
+    if (err.data && err.data.retryAfter) startResetCooldown(err.data.retryAfter); else btn.disabled = false;
+  }
+};
+$('reset-form').onsubmit = async e => {
+  e.preventDefault();
+  const btn = $('reset-submit'); setBusy(btn, true); msg('reset-msg', '');
+  const email = $('reset-email').value.trim();
+  try {
+    await api('/auth/reset-password', { method: 'POST', body: JSON.stringify({ email, code: $('reset-code').value.trim(), password: $('reset-password').value }) });
+    resetting = false; verifying = false; setMode('login'); render();
+    $('email').value = email; $('password').value = ''; msg('auth-msg', t('resetDone'), 'ok'); $('password').focus();
+  } catch (err) { msg('reset-msg', err.message, 'err'); }
+  finally { setBusy(btn, false); }
+};
 
 // ---------- Google girişi ----------
 const plugin = name => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) || null;
@@ -560,7 +610,10 @@ async function connectEvents() {
       try { const d = JSON.parse(ev.data); if (d.sender === 'zevron' && d.body) toast(t('toastReply', { t: d.body })); } catch {}
     });
     es.onerror = () => { closeEvents(); scheduleReconnect(); }; // event token 2 dk ömürlü: her yeniden bağlanmada yenisi alınır
-  } catch { scheduleReconnect(); }
+  } catch (err) {
+    // Şifre sıfırlandıysa / oturum düştüyse yeniden bağlanmayı deneme, kullanıcıyı çıkışa al
+    if (err && err.status === 401) logout(t('sessionEnd')); else scheduleReconnect();
+  }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && user) { loadData(); if (!es) connectEvents(); } });
 
