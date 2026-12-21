@@ -16,6 +16,7 @@ const path = require('path');
 const fs = require('fs');
 const mailer = require('./lib/mailer');
 const catalog = require('./lib/catalog');
+const telegram = require('./lib/telegram');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -94,7 +95,12 @@ const MSG = {
   chatPending: ['Randevu isteğin beklemeye alındı. Zevron yanıt verdiğinde burada canlı göreceksin.', 'Your appointment request is pending. You will see Zevron\'s reply here live.'],
   proOnly: ['Bu özellik Zevron AI Pro içindir. Pro için yöneticiden hesabını açtırabilirsin.', 'This feature is for Zevron AI Pro. Ask the admin to enable Pro for your account.'],
   favLimit: ['En fazla 50 favori oyun ekleyebilirsin.', 'You can add at most 50 favorite games.'],
-  userNotFound: ['Kullanıcı bulunamadı.', 'User not found.']
+  userNotFound: ['Kullanıcı bulunamadı.', 'User not found.'],
+  telegramOff: ['Sunucuda TELEGRAM_BOT_TOKEN tanımlı değil.', 'TELEGRAM_BOT_TOKEN is not set on the server.'],
+  telegramApi: ['Telegram sunucusuna ulaşılamadı. Sonra tekrar dene.', 'Could not reach the Telegram server. Try again later.'],
+  telegramLinked: ['Telegram zaten bağlı. Önce bağlantıyı kaldır.', 'Telegram is already linked. Unlink it first.'],
+  telegramEnv: ['Telegram sohbeti TELEGRAM_CHAT_ID ortam değişkeniyle sabitlendi.', 'The Telegram chat is fixed by the TELEGRAM_CHAT_ID environment variable.'],
+  restoreBad: ['Yedek dosyası geçersiz veya bozuk.', 'Backup file is invalid or corrupted.']
 };
 const langOf = req => (String(req.get('x-lang') || '').toLowerCase().startsWith('en') ? 1 : 0);
 const msgOf = (req, key) => (MSG[key] || MSG.serverError)[langOf(req)];
@@ -163,6 +169,9 @@ CREATE TABLE IF NOT EXISTS password_resets (
 );
 CREATE INDEX IF NOT EXISTS idx_reset_user ON password_resets(user_id, used);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_ci ON users(lower(username));
+CREATE TABLE IF NOT EXISTS settings (
+ key TEXT PRIMARY KEY, value TEXT NOT NULL
+);
 `);
 try { db.prepare('ALTER TABLE appointments ADD COLUMN game_slug TEXT').run(); } catch {}
 try { db.prepare('ALTER TABLE appointments ADD COLUMN duration_min INTEGER NOT NULL DEFAULT 120').run(); } catch {}
@@ -173,6 +182,11 @@ db.pragma('busy_timeout = 5000');
 catalog.initCatalog(db);
 const catalogLoad = catalog.autoLoad(db); // tablo boşsa seed + data/games.extra* yüklenir (sistem verisi)
 if (catalogLoad) console.log('[katalog] yüklendi:', JSON.stringify(catalogLoad));
+
+// ---------- Ayarlar (anahtar-değer: Telegram sohbeti, son yedek zamanı) ----------
+const getSetting = key => { const r = db.prepare('SELECT value FROM settings WHERE key=?').get(key); return r ? r.value : null; };
+const setSetting = (key, value) => db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value));
+const telegramChatId = () => (process.env.TELEGRAM_CHAT_ID || '').trim() || getSetting('telegram_chat_id') || '';
 
 // Zaman damgalarını her zaman ISO (UTC, "Z") olarak döndür
 const TS = c => `strftime('%Y-%m-%dT%H:%M:%SZ', ${c})`;
@@ -200,7 +214,7 @@ const corsList = process.env.CORS_ORIGIN && process.env.CORS_ORIGIN !== '*'
   : null;
 app.use(cors({ origin: corsList ? (o, cb) => cb(null, !o || corsList.includes(o)) : true, allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Key', 'X-Lang'] }));
 const jsonSmall = express.json({ limit: '64kb' });
-app.use((req, res, next) => (req.path === '/api/admin/games/import' ? next() : jsonSmall(req, res, next)));
+app.use((req, res, next) => (req.path === '/api/admin/games/import' || req.path === '/api/admin/restore' ? next() : jsonSmall(req, res, next)));
 app.use(passport.initialize());
 
 const limitHandler = (req, res) => fail(req, res, 429, 'rateLimit');
@@ -305,7 +319,7 @@ const recentReset = userId => {
 
 // ---------- Kimlik doğrulama ----------
 app.get('/api/health', (req, res) => res.json({
-  ok: true, sqlite: true, ai: !!openai, googleOAuth: googleEnabled, push: pushEnabled,
+  ok: true, sqlite: true, ai: !!openai, googleOAuth: googleEnabled, push: pushEnabled, telegram: telegram.enabled,
   smtp: mailer.enabled, mailProvider: mailer.provider, persistentStorage,
   games: db.prepare('SELECT COUNT(*) c FROM games').get().c
 }));
@@ -598,9 +612,11 @@ const mailDate = iso => {
   catch { return String(iso); }
 };
 function notifyAdmin(subject, lines) {
-  if (!mailer.enabled || !ADMIN_EMAIL) return; // e-posta servisi yoksa randevu akışını bozma
+  // E-posta veya Telegram tanımlı değilse randevu akışını bozma; ikisi de bağımsız çalışır.
   const text = [...lines, '', `Yönetici uygulaması: ${BASE_URL}/admin/`].join('\n');
-  mailer.sendText(ADMIN_EMAIL, `[Zevron] ${subject}`, text).catch(e => console.error('[admin-mail] gönderilemedi:', e.kind || e.message));
+  if (mailer.enabled && ADMIN_EMAIL) mailer.sendText(ADMIN_EMAIL, `[Zevron] ${subject}`, text).catch(e => console.error('[admin-mail] gönderilemedi:', e.kind || e.message));
+  const chat = telegramChatId();
+  if (telegram.enabled && chat) telegram.sendMessage(chat, `[Zevron] ${subject}\n\n${text}`);
 }
 // Kullanıcıya e-posta bildirimi (randevu yanıtı vb.); hata olsa da akış bozulmaz
 function notifyUser(userId, subject, lines) {
@@ -891,17 +907,146 @@ app.patch('/api/admin/users/:id/pro', (req, res) => {
   db.prepare('UPDATE users SET is_pro=? WHERE id=?').run(pro, id);
   res.json({ id, pro: !!pro });
 });
-// Yedek: kullanıcılar (şifre özetleri hariç), randevular ve mesajlar (JSON indirme)
-app.get('/api/admin/backup', (req, res) => {
-  const now = new Date();
-  res.set('Content-Disposition', `attachment; filename="zevron-yedek-${now.toISOString().slice(0, 10)}.json"`);
-  res.json({
-    exported_at: now.toISOString(),
-    users: db.prepare(`SELECT id, username, email, discord_id, avatar, provider, email_verified, is_pro, ${TS('created_at')} AS created_at FROM users ORDER BY id`).all(),
+// Yedek: kullanıcılar (şifre özetleri dahil — geri yüklenince eski şifreler çalışsın), randevular, mesajlar, favoriler
+const sqlTs = v => { const d = new Date(v); return isNaN(d.getTime()) ? null : d.toISOString().slice(0, 19).replace('T', ' '); };
+const nowSql = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+function buildBackup() {
+  return {
+    exported_at: new Date().toISOString(),
+    users: db.prepare(`SELECT id, username, email, password_hash, discord_id, avatar, provider, provider_id, email_verified, token_version, is_pro, ${TS('created_at')} AS created_at FROM users ORDER BY id`).all(),
     appointments: db.prepare(`SELECT ${APPT_SELECT} FROM appointments a ORDER BY a.id`).all(),
-    messages: db.prepare(`SELECT id, user_id, appointment_id, sender, body, ${TS('created_at')} AS created_at FROM messages ORDER BY id`).all()
+    messages: db.prepare(`SELECT id, user_id, appointment_id, sender, body, ${TS('created_at')} AS created_at FROM messages ORDER BY id`).all(),
+    favorites: db.prepare(`SELECT user_id, game_slug, ${TS('created_at')} AS created_at FROM favorites ORDER BY user_id, game_slug`).all()
+  };
+}
+app.get('/api/admin/backup', (req, res) => {
+  res.set('Content-Disposition', `attachment; filename="zevron-yedek-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.json(buildBackup());
+});
+// Yedekten geri yükleme: mevcut kullanıcı/randevu/mesaj/favori verileri silinip yedekteki veriler yazılır.
+app.post('/api/admin/restore', express.json({ limit: '12mb' }), (req, res) => {
+  const b = req.body;
+  const bad = () => fail(req, res, 400, 'restoreBad');
+  if (!b || !Array.isArray(b.users) || !Array.isArray(b.appointments) || !Array.isArray(b.messages)) return bad();
+  const favorites = Array.isArray(b.favorites) ? b.favorites : [];
+  if (b.users.length > 50_000 || b.appointments.length > 200_000 || b.messages.length > 500_000 || favorites.length > 500_000) return bad();
+  const STATUSES = ['pending', 'approved', 'rejected', 'cancelled', 'expired'];
+  let counts;
+  try {
+    counts = db.transaction(() => {
+      db.prepare('DELETE FROM messages').run();
+      db.prepare('DELETE FROM appointments').run();
+      db.prepare('DELETE FROM users').run(); // cascade: favoriler, push abonelikleri, doğrulama/sıfırlama kodları
+      const iu = db.prepare(`INSERT INTO users(id, username, email, password_hash, discord_id, avatar, provider, provider_id, email_verified, token_version, is_pro, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+      for (const u of b.users) {
+        if (!Number.isInteger(u.id) || u.id < 1 || typeof u.username !== 'string' || !u.username || typeof u.email !== 'string' || !u.email) throw new Error('bad user');
+        iu.run(u.id, u.username.slice(0, 32), u.email.slice(0, 254), u.password_hash ? String(u.password_hash) : null,
+          String(u.discord_id || '').slice(0, 80), String(u.avatar || '').slice(0, 500), u.provider === 'google' ? 'google' : 'local',
+          u.provider_id ? String(u.provider_id) : null, u.email_verified ? 1 : 0, Number.isInteger(u.token_version) ? u.token_version : 0, u.is_pro ? 1 : 0, sqlTs(u.created_at) || nowSql());
+      }
+      const ia = db.prepare(`INSERT INTO appointments(id, user_id, game, game_slug, duration_min, requested_text, start_at, end_at, status, admin_reply, reminder_sent, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+      for (const a of b.appointments) {
+        if (!Number.isInteger(a.id) || !Number.isInteger(a.user_id) || typeof a.game !== 'string' || typeof a.requested_text !== 'string') throw new Error('bad appointment');
+        ia.run(a.id, a.user_id, a.game.slice(0, 120), a.game_slug ? String(a.game_slug) : null,
+          Number.isFinite(a.duration_min) ? Math.round(a.duration_min) : 120, a.requested_text.slice(0, 500),
+          a.start_at || null, a.end_at || null, STATUSES.includes(a.status) ? a.status : 'pending', String(a.admin_reply || '').slice(0, 1000),
+          a.reminder_sent ? 1 : 0, sqlTs(a.created_at) || nowSql(), sqlTs(a.updated_at) || nowSql());
+      }
+      const im = db.prepare(`INSERT INTO messages(id, user_id, appointment_id, sender, body, created_at) VALUES(?,?,?,?,?,?)`);
+      for (const m of b.messages) {
+        if (!Number.isInteger(m.id) || !Number.isInteger(m.user_id) || typeof m.body !== 'string') throw new Error('bad message');
+        im.run(m.id, m.user_id, Number.isInteger(m.appointment_id) ? m.appointment_id : null, m.sender === 'user' ? 'user' : 'zevron', m.body.slice(0, 4000), sqlTs(m.created_at) || nowSql());
+      }
+      const ifv = db.prepare('INSERT OR IGNORE INTO favorites(user_id, game_slug, created_at) VALUES(?,?,?)');
+      for (const f of favorites) {
+        if (!Number.isInteger(f.user_id) || typeof f.game_slug !== 'string' || !f.game_slug) throw new Error('bad favorite');
+        ifv.run(f.user_id, f.game_slug.slice(0, 120), sqlTs(f.created_at) || nowSql());
+      }
+      return { users: b.users.length, appointments: b.appointments.length, messages: b.messages.length, favorites: favorites.length };
+    })();
+  } catch { return bad(); }
+  emit('appointments_cleared', {});
+  res.json({ ok: true, ...counts });
+});
+
+// Telegram bağlantısı: yalnızca tek kullanımlık kodu bota yazan sohbet bağlanır (10 dk geçerli).
+const LINK_TTL = 10 * 60_000;
+const LINK_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const makeLinkCode = () => Array.from({ length: 8 }, () => LINK_ALPHABET[crypto.randomInt(LINK_ALPHABET.length)]).join('');
+const clearLinkCode = () => db.prepare("DELETE FROM settings WHERE key IN ('telegram_link_code','telegram_link_expires','telegram_link_offset')").run();
+const telegramEnvLocked = () => !!(process.env.TELEGRAM_CHAT_ID || '').trim();
+app.post('/api/admin/telegram/link', async (req, res) => {
+  if (!telegram.enabled) return fail(req, res, 400, 'telegramOff');
+  if (telegramEnvLocked()) return fail(req, res, 400, 'telegramEnv');
+  if (telegramChatId()) return fail(req, res, 409, 'telegramLinked');
+  try {
+    const code = makeLinkCode();
+    const last = await telegram.latestUpdateId();
+    setSetting('telegram_link_code', code);
+    setSetting('telegram_link_expires', String(Date.now() + LINK_TTL));
+    setSetting('telegram_link_offset', String(last + 1));
+    res.json({ code, expiresIn: LINK_TTL / 1000 });
+  } catch (e) {
+    console.error('[telegram] kod üretilemedi:', e.message);
+    fail(req, res, 400, 'telegramApi');
+  }
+});
+// Bekleyen kod varsa bota gelen mesajları kontrol et; kodu yazan sohbeti bağla.
+async function checkTelegramLink() {
+  const code = getSetting('telegram_link_code');
+  if (!code) return;
+  if (telegramChatId() || Date.now() > Number(getSetting('telegram_link_expires') || 0)) { clearLinkCode(); return; }
+  if (!telegram.enabled) return;
+  try {
+    const offset = Number(getSetting('telegram_link_offset') || 1);
+    const r = await telegram.pollForCode(code, offset);
+    if (r.nextOffset > offset) setSetting('telegram_link_offset', String(r.nextOffset));
+    if (!r.chatId) return;
+    clearLinkCode();
+    setSetting('telegram_chat_id', r.chatId);
+    await telegram.sendMessage(r.chatId, `[Zevron] Bağlantı kuruldu. Yeni randevu ve iptal bildirimleri ile günlük yedek bu sohbete gelecek.\n\nYönetici uygulaması: ${BASE_URL}/admin/`);
+  } catch (e) { console.error('[telegram] bağlantı kontrolü:', e.message); }
+}
+app.get('/api/admin/settings/status', async (req, res) => {
+  await checkTelegramLink();
+  res.json({
+    telegram: telegram.enabled, telegramLinked: !!(telegram.enabled && telegramChatId()), telegramEnv: telegramEnvLocked(),
+    linkPending: !!(telegram.enabled && getSetting('telegram_link_code')),
+    lastBackupAt: getSetting('last_backup_at') || null
   });
 });
+app.post('/api/admin/telegram/unlink', (req, res) => {
+  db.prepare("DELETE FROM settings WHERE key='telegram_chat_id'").run();
+  clearLinkCode();
+  res.json({ ok: true });
+});
+
+// Otomatik yedek: günde bir kez. Yerel klasöre dosya yazılır (son 14 gün); Telegram bağlıysa oraya da gönderilir.
+const backupDir = path.join(path.dirname(dbPath), 'backups');
+const BACKUP_KEEP = 14;
+async function runAutoBackup(force = false) {
+  const day = new Date().toISOString().slice(0, 10);
+  if (!force && getSetting('last_backup_day') === day) return { skipped: true };
+  const data = buildBackup(), text = JSON.stringify(data);
+  fs.mkdirSync(backupDir, { recursive: true });
+  fs.writeFileSync(path.join(backupDir, `zevron-yedek-${day}.json`), text);
+  const old = fs.readdirSync(backupDir).filter(f => /^zevron-yedek-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+  while (old.length > BACKUP_KEEP) { try { fs.unlinkSync(path.join(backupDir, old.shift())); } catch {} }
+  setSetting('last_backup_day', day);
+  setSetting('last_backup_at', new Date().toISOString());
+  const chat = telegramChatId();
+  const sent = telegram.enabled && chat
+    ? await telegram.sendDocument(chat, `zevron-yedek-${day}.json`, text, `Zevron otomatik yedek ${day} · ${data.users.length} kullanıcı, ${data.appointments.length} randevu`)
+    : false;
+  return { ok: true, sent, users: data.users.length, appointments: data.appointments.length };
+}
+app.post('/api/admin/backup/run', async (req, res) => {
+  try { res.json(await runAutoBackup(true)); }
+  catch (e) { console.error('[backup]', e.message); fail(req, res, 500, 'serverError'); }
+});
+const autoBackup = () => runAutoBackup().catch(e => console.error('[auto-backup]', e.message));
+setInterval(autoBackup, 60 * 60_000).unref();
+setTimeout(autoBackup, 20_000).unref();
 
 // Katalog yönetimi
 const gameErr = (req, res, e) => e === 'dup' ? fail(req, res, 409, 'gameDup') : e === 'notfound' ? fail(req, res, 404, 'gameNotFound') : fail(req, res, 400, 'gameInvalid');

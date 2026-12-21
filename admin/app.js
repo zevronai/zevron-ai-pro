@@ -210,15 +210,17 @@ if (!IS_NATIVE && 'serviceWorker' in navigator && location.protocol.startsWith('
 //  Sekmeler ve katalog yönetimi
 // =====================================================================
 function showTab(name) {
-  const views = { appts: 'view-appts', games: 'view-games', users: 'view-users' };
+  const views = { appts: 'view-appts', games: 'view-games', users: 'view-users', settings: 'view-settings' };
   for (const k in views) $(views[k]).hidden = k !== name;
   for (const k in views) { const tab = $('tab-' + k); const on = k === name; tab.classList.toggle('active', on); tab.setAttribute('aria-selected', on); }
   if (name === 'games') initGames();
   if (name === 'users') loadUsers();
+  if (name === 'settings') { hideCode(); loadSettings(); } else stopTgPoll();
 }
 $('tab-appts').onclick = () => showTab('appts');
 $('tab-games').onclick = () => showTab('games');
 $('tab-users').onclick = () => showTab('users');
+$('tab-settings').onclick = () => showTab('settings');
 
 const G = { q: '', category: '', page: 0, pages: 1, items: [], cats: [], editing: null, seq: 0, ready: false };
 async function initGames() {
@@ -341,5 +343,81 @@ $('backup-btn').onclick = async () => {
     a.href = URL.createObjectURL(blob); a.download = `zevron-yedek-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { alert(e.message); } finally { b.disabled = false; }
+};
+
+// Yedeği geri yükle: JSON dosyasını sunucuya gönder; mevcut veriler yedekteki verilerle değişir.
+$('restore-btn').onclick = () => $('restore-file').click();
+$('restore-file').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (f.size > 12 * 1024 * 1024) { alert('Yedek dosyası 12 MB sınırını aşıyor.'); return; }
+  let data; try { data = JSON.parse(await f.text()); } catch { alert('Dosya geçerli bir JSON değil.'); return; }
+  if (!data || !Array.isArray(data.users) || !Array.isArray(data.appointments)) { alert('Bu dosya bir Zevron yedeği gibi görünmüyor.'); return; }
+  if (!confirm(`Mevcut tüm veriler silinip yedekteki veriler yüklenecek (${data.users.length} kullanıcı, ${data.appointments.length} randevu). Bu işlem geri alınamaz. Devam edilsin mi?`)) return;
+  const b = $('restore-btn'); b.disabled = true;
+  try {
+    const r = await call('/api/admin/restore', { method: 'POST', body: JSON.stringify(data) });
+    lastSig = ''; seen = new Set(); firstLoad = true; await refresh();
+    alert(`Geri yüklendi: ${r.users} kullanıcı, ${r.appointments} randevu, ${r.messages} mesaj, ${r.favorites} favori.`);
+  } catch (err) { alert(err.message); } finally { b.disabled = false; }
+});
+
+// =====================================================================
+//  Ayarlar: Telegram bağlantısı ve otomatik yedek durumu
+// =====================================================================
+let tgPoll = null;
+function stopTgPoll() { if (tgPoll) { clearInterval(tgPoll); tgPoll = null; } }
+function hideCode() { $('tg-help').hidden = true; $('tg-code').hidden = true; $('tg-code-val').textContent = ''; }
+async function loadSettings(known) {
+  let s = known;
+  if (!s) { try { s = await call('/api/admin/settings/status'); } catch (e) { $('tg-msg').textContent = e.message; return; } }
+  $('tg-status').textContent = !s.telegram
+    ? 'Sunucuda TELEGRAM_BOT_TOKEN tanımlı değil. Tanımlamak için kurulum adımlarına bak.'
+    : s.telegramLinked
+      ? (s.telegramEnv ? 'Telegram bağlı (TELEGRAM_CHAT_ID ortam değişkeniyle sabitlendi).' : 'Telegram bağlı. Bildirimler ve günlük yedek bu sohbete gidiyor.')
+      : 'Telegram bağlı değil.';
+  $('tg-link').hidden = !s.telegram || s.telegramLinked || s.telegramEnv;
+  $('tg-unlink').hidden = !s.telegramLinked || s.telegramEnv;
+  $('bk-status').textContent = s.lastBackupAt
+    ? `Son yedek: ${new Date(s.lastBackupAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}`
+    : 'Henüz otomatik yedek alınmadı.';
+}
+$('tg-link').onclick = async () => {
+  stopTgPoll(); hideCode();
+  const b = $('tg-link'); b.disabled = true;
+  $('tg-msg').textContent = 'Kod oluşturuluyor…';
+  try {
+    const r = await call('/api/admin/telegram/link', { method: 'POST', body: '{}' });
+    $('tg-code-val').textContent = r.code; $('tg-code').hidden = false; $('tg-help').hidden = false;
+    $('tg-msg').textContent = 'Kod bekleniyor… Botu açıp kodu yaz.';
+    tgPoll = setInterval(async () => {
+      let s; try { s = await call('/api/admin/settings/status'); } catch { return; }
+      if (s.telegramLinked) {
+        stopTgPoll(); hideCode(); $('tg-msg').textContent = 'Telegram bağlandı.';
+        await loadSettings(s);
+      } else if (!s.linkPending) {
+        stopTgPoll(); hideCode();
+        $('tg-msg').textContent = 'Kodun süresi doldu. Yeniden "Telegram\'ı bağla"ya bas.';
+      }
+    }, 2000);
+  } catch (e) { $('tg-msg').textContent = e.message; }
+  finally { b.disabled = false; }
+};
+$('tg-unlink').onclick = async () => {
+  if (!confirm('Telegram bağlantısı kaldırılsın mı? Bildirimler ve günlük yedek artık Telegram\'a gitmez.')) return;
+  const b = $('tg-unlink'); b.disabled = true;
+  try {
+    await call('/api/admin/telegram/unlink', { method: 'POST', body: '{}' });
+    stopTgPoll(); hideCode();
+    $('tg-msg').textContent = 'Telegram bağlantısı kaldırıldı.';
+    await loadSettings();
+  } catch (e) { $('tg-msg').textContent = e.message; } finally { b.disabled = false; }
+};
+$('bk-run').onclick = async () => {
+  const b = $('bk-run'); b.disabled = true;
+  try {
+    const r = await call('/api/admin/backup/run', { method: 'POST', body: '{}' });
+    await loadSettings();
+    $('bk-status').textContent = `Son yedek: ${new Date().toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}${r.sent ? ' · Telegram\'a gönderildi' : ''}`;
   } catch (e) { alert(e.message); } finally { b.disabled = false; }
 };

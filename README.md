@@ -28,7 +28,7 @@ Oyun randevu ekosistemi: **herkese açık kullanıcı sitesi (Zevron AI klasik +
 3. Environment bölümüne şunları ekle:
    - `JWT_SECRET` (≥32 karakter rastgele), `ADMIN_KEY` (≥24 karakter rastgele) — **sohbete/depoya yazma**.
    - E-posta (aşağıya bak): `BREVO_API_KEY` + `MAIL_FROM`.
-   - İsteğe bağlı: `ADMIN_EMAIL` (varsayılan `zevronapp@gmail.com`), `AI_API_KEY`, `GOOGLE_CLIENT_ID/SECRET`, `VAPID_*`.
+   - İsteğe bağlı: `ADMIN_EMAIL` (varsayılan `zevronapp@gmail.com`), `AI_API_KEY`, `GOOGLE_CLIENT_ID/SECRET`, `VAPID_*`, `TELEGRAM_BOT_TOKEN`.
 4. Deploy et. `https://<servis>.onrender.com/api/health` tüm servis durumlarını ve katalog sayısını gösterir.
 5. Servis adresin `zevron-ai-pro.onrender.com` değilse `user/pro/app.js` ve `user/free/app.js` içindeki `PROD_URL` değerini güncelle.
 
@@ -50,6 +50,15 @@ Kayıtta 6 haneli kod e-postayla gider (10 dk, tek kullanım, 5 yanlışta iptal
 - Sunucuda `VAPID_PUBLIC_KEY` ve `VAPID_PRIVATE_KEY` tanımlı değilse düğme gizlenir ve push sessizce atlanır. Anahtar üretme: `node -e "console.log(require('web-push').generateVAPIDKeys())"`. Render'da bu iki değeri ortam değişkeni olarak ekle (isteğe bağlı `VAPID_SUBJECT`, örn. `mailto:zevronapp@gmail.com`).
 - Web Push Android WebView/APK içinde çalışmaz; Chrome'da PWA olarak çalışır.
 
+## Telegram bildirimleri ve otomatik yedek
+- **Telegram botu (ücretsiz):** Telegram'da BotFather → `/newbot` → bot anahtarını Render → Environment → `TELEGRAM_BOT_TOKEN` olarak ekle (yerelde `.env`). Bot anahtarı yoksa Telegram sessizce kapalı kalır, randevu akışı bozulmaz.
+- **Bağlantı (güvenli, tek kullanımlık kod):** Admin → Ayarlar → "Telegram'ı bağla" → ekranda 8 karakterlik bir kod çıkar. Botu Telegram'da açıp bu kodu tek başına mesaj olarak yaz. Kod 10 dakika geçerlidir ve bir kez kullanılır; yalnızca kodu yazan sohbet bağlanır, rastgele biri bota yazsa bağlanmaz. Bağlanınca sohbet kimliği veritabanına (`settings`) kaydedilir. "Bağlantıyı kaldır" ile bağlantı silinir. `TELEGRAM_CHAT_ID` ortam değişkeni tanımlıysa sohbet elle sabitlenir ve düğmeler gizlenir.
+- **Bildirimler:** Yeni randevu ve kullanıcı iptali bildirimleri yönetici e-postasıyla birlikte Telegram'a da gider. Web Push APK'da çalışmadığı için bu yol telefonda en güvenilir yoldur.
+- **Otomatik yedek:** Sunucu günde bir kez yedek dosyası oluşturur (`data/backups/zevron-yedek-YYYY-MM-DD.json`, son 14 gün). Telegram bağlıysa dosya her gün Telegram sohbetine de gönderilir; Render Free diski sıfırlansa bile yedek Telegram'da kalır. Admin → Ayarlar → "Şimdi yedek al" ile hemen de alınabilir.
+- **Yedek içeriği:** kullanıcılar (şifre özetleri dahil — geri yüklenince eski şifreler çalışır, dosyayı gizli tut), randevular, mesajlar, favori oyunlar.
+- **Geri yükleme:** Admin → Kullanıcılar → "Yedeği geri yükle" → yedek JSON dosyasını seç. Mevcut kullanıcı/randevu/mesaj/favori verileri yedekteki verilerle değiştirilir (onay istenir). Yedek dosyası Telegram'dan indirilen dosyadır. API: `GET /api/admin/backup`, `POST /api/admin/restore` (gövde: yedek JSON), `POST /api/admin/telegram/link` (tek kullanımlık kod üretir), `POST /api/admin/telegram/unlink`, `GET /api/admin/settings/status` (bekleyen kodu kontrol eder), `POST /api/admin/backup/run`.
+- **Kalıcı veri sınırı:** Render Free diski hâlâ geçicidir; yedek geri yüklenene kadar arada oluşan yeni randevular kaybolur. Kalıcı disk (`DATA_PERSISTENT=true`) veya harici veritabanı ücretli/bu planda yoktur; yedek bu kaybı telafi eder.
+
 ## Google ile giriş (isteğe bağlı)
 Google Cloud Console → OAuth istemcisi (Web). Yetkili yönlendirme adresi: `https://<servis>.onrender.com/api/auth/google/callback`. `GOOGLE_CLIENT_ID/SECRET` tanımla. Uygulamada giriş sistem tarayıcısında açılır (Google gömülü WebView'i engeller) ve `zevronrandevu://oauth` derin bağlantısıyla geri döner.
 
@@ -67,7 +76,7 @@ Google Cloud Console → OAuth istemcisi (Web). Yetkili yönlendirme adresi: `ht
 - **Pro** hesap ek özellikler açar: Zevron AI sohbeti, 1/2/3 saat süre, not, kategori/platform filtreleri, favori oyunlar (`/pro` uygulaması). Klasik uygulamada "Zevron AI Pro sürümüne geç" bağlantısı vardır.
 - **Favori oyunlar (Pro):** Oyun kartındaki yıldıza basarak favori ekle/çıkar (en fazla 50). Favoriler randevu formunun üstünde önde listelenir. API: `GET /api/favorites`, `POST /api/favorites` (`{slug}`), `DELETE /api/favorites/:slug`; klasik hesap 403 alır.
 - Pro açmak: Admin → Kullanıcılar → "Pro aç". Yetki sunucuda kontrol edilir: sohbet (`/api/chat`) Pro olmayan hesaba 403 döner; klasik hesapta süre 2 saat sabitlenir ve not yok sayılır.
-- Admin → Kullanıcılar → "Yedeği indir (JSON)": kullanıcılar (şifre özeti hariç), randevular ve mesajlar.
+- Admin → Kullanıcılar → "Yedeği indir (JSON)": kullanıcılar (şifre özeti hariç), randevular, mesajlar ve favoriler. "Yedeği geri yükle" ile yedekteki veriler geri yüklenir.
 
 ## Randevu kuralları
 Geçmiş zaman engellenir; süre 1/2/3 saat; çakışma uyarısı; kullanıcı yalnızca **bekleyen** randevuyu iptal eder; bitiş saati geçen bekleyenler otomatik **Süresi geçti**; yaklaşanlar önce listelenir. Admin tek randevuyu veya tümünü silebilir (onaylı).
@@ -98,3 +107,4 @@ Tüm animasyonlar saf CSS (`user/pro/style.css`, `user/free/style.css`, `admin/s
 6. Kullanıcıda "İptal et", admin'de "Sil" / "Tüm randevuları sil" dene.
 7. `/admin` → Kullanıcılar → bir kullanıcıda "Pro aç" → `/pro` sohbeti artık çalışır; oyun kartındaki yıldızla favori ekle, favoriler formun üstünde görünür; klasik hesapta sohbet 403 döner.
 8. `/admin` → Kullanıcılar → "Yedeği indir (JSON)" dosyasını indir.
+9. `/admin` → Ayarlar → "Telegram'ı bağla" → çıkan kodu bota yaz → bağlanır; yeni randevuda Telegram mesajı gelir; "Şimdi yedek al" → dosya Telegram'a düşer; "Bağlantıyı kaldır" → bağlantı silinir. Kullanıcılar → "Yedeği geri yükle" ile indirilen yedeği geri yükle.
