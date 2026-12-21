@@ -14,7 +14,7 @@ Oyun randevu ekosistemi: **herkese açık kullanıcı sitesi (Zevron AI klasik +
 |---|---|
 | `server.js`, `lib/` | Express 5 API, SSE, SQLite, katalog (FTS5), e-posta (Brevo/SMTP) — tüm uygulamaların ortak sunucusu |
 | `admin/` | Yönetici uygulaması (yalnızca Zevron) — adres: `/admin` |
-| `user/pro/` | Kullanıcı uygulaması — **Zevron AI Pro** (Zevron AI sohbeti, 1/2/3 saat süre, not, kategori/platform filtreleri) — adres: `/pro` |
+| `user/pro/` | Kullanıcı uygulaması — **Zevron AI Pro** (Zevron AI sohbeti, 1/2/3 saat süre, not, kategori/platform filtreleri, favori oyunlar) — adres: `/pro` |
 | `user/free/` | Kullanıcı uygulaması — **Zevron AI (prosuz / klasik)** (arama, randevu formu, lobi) — adres: `/` |
 | `user-app/` | Capacitor kabuğu: **Zevron AI Randevu** (`com.zevron.randevu`) — varsayılan `user/free`, `APP=pro` ile `user/pro` |
 | `capacitor.config.json` | Admin APK (`com.zevron.admin`, webDir `admin`) |
@@ -57,7 +57,8 @@ Google Cloud Console → OAuth istemcisi (Web). Yetkili yönlendirme adresi: `ht
 
 ## Pro ve klasik hesaplar
 - Hesaplar varsayılan olarak **klasik**tir: oyun arama, 2 saatlik randevu formu, lobi, canlı bildirim, şifre sıfırlama.
-- **Pro** hesap ek özellikler açar: Zevron AI sohbeti, 1/2/3 saat süre, not, kategori/platform filtreleri (`/pro` uygulaması). Klasik uygulamada "Zevron AI Pro sürümüne geç" bağlantısı vardır.
+- **Pro** hesap ek özellikler açar: Zevron AI sohbeti, 1/2/3 saat süre, not, kategori/platform filtreleri, favori oyunlar (`/pro` uygulaması). Klasik uygulamada "Zevron AI Pro sürümüne geç" bağlantısı vardır.
+- **Favori oyunlar (Pro):** Oyun kartındaki yıldıza basarak favori ekle/çıkar (en fazla 50). Favoriler randevu formunun üstünde önde listelenir. API: `GET /api/favorites`, `POST /api/favorites` (`{slug}`), `DELETE /api/favorites/:slug`; klasik hesap 403 alır.
 - Pro açmak: Admin → Kullanıcılar → "Pro aç". Yetki sunucuda kontrol edilir: sohbet (`/api/chat`) Pro olmayan hesaba 403 döner; klasik hesapta süre 2 saat sabitlenir ve not yok sayılır.
 - Admin → Kullanıcılar → "Yedeği indir (JSON)": kullanıcılar (şifre özeti hariç), randevular ve mesajlar.
 
@@ -88,5 +89,5 @@ Tüm animasyonlar saf CSS (`user/pro/style.css`, `user/free/style.css`, `admin/s
 4. `/admin` → sunucu adresi + `ADMIN_KEY` → kart ses/titreşimle düşer → "Onayla" → kullanıcı sayfasında yenilemeden durum + mesaj görünür.
 5. Sohbete "Yarın akşam CS2 atalım mı? 21.30" yaz → randevu oluşur.
 6. Kullanıcıda "İptal et", admin'de "Sil" / "Tüm randevuları sil" dene.
-7. `/admin` → Kullanıcılar → bir kullanıcıda "Pro aç" → `/pro` sohbeti artık çalışır; klasik hesapta sohbet 403 döner.
+7. `/admin` → Kullanıcılar → bir kullanıcıda "Pro aç" → `/pro` sohbeti artık çalışır; oyun kartındaki yıldızla favori ekle, favoriler formun üstünde görünür; klasik hesapta sohbet 403 döner.
 8. `/admin` → Kullanıcılar → "Yedeği indir (JSON)" dosyasını indir.

@@ -55,6 +55,7 @@ const I18N = {
     allCats: 'Tüm kategoriler', allPlat: 'Tüm platformlar', pl_pc: 'PC', pl_mobile: 'Mobil', pl_console: 'Konsol', pl_crossplay: 'Çapraz platform',
     loadMore: 'Daha fazla', loadingGames: 'Oyunlar yükleniyor…', noGames: 'Bu aramayla oyun bulunamadı.', gamesCount: '{n} oyun',
     catalogErr: 'Oyun listesi yüklenemedi.', change: 'Değiştir',
+    favoritesTitle: 'Favori oyunların', favoritesAria: 'Favori oyunlar', favAdd: 'Favorilere ekle', favRemove: 'Favorilerden çıkar',
     duration: 'Süre', dur1: '1 saat', dur2: '2 saat', dur3: '3 saat',
     cancelBtn: 'İptal et', cancelling: 'İptal ediliyor…', cancelled: 'Randevu iptal edildi.', cancelAsk: 'Bu randevuyu iptal etmek istiyor musun?',
     timeUnset: 'Saat netleştirilmedi', zevronReply: 'Zevron:',
@@ -109,6 +110,7 @@ const I18N = {
     allCats: 'All categories', allPlat: 'All platforms', pl_pc: 'PC', pl_mobile: 'Mobile', pl_console: 'Console', pl_crossplay: 'Crossplay',
     loadMore: 'Load more', loadingGames: 'Loading games…', noGames: 'No games match this search.', gamesCount: '{n} games',
     catalogErr: 'Could not load the game list.', change: 'Change',
+    favoritesTitle: 'Your favorite games', favoritesAria: 'Favorite games', favAdd: 'Add to favorites', favRemove: 'Remove from favorites',
     duration: 'Duration', dur1: '1 hour', dur2: '2 hours', dur3: '3 hours',
     cancelBtn: 'Cancel', cancelling: 'Cancelling…', cancelled: 'Appointment cancelled.', cancelAsk: 'Cancel this appointment?',
     timeUnset: 'Time not set', zevronReply: 'Zevron:',
@@ -148,6 +150,7 @@ let token = store.get('zevron_token');
 let mode = 'register', user = null, verifying = false, resetting = false, selectedGame = null;
 const cat = { q: '', category: '', platform: '', page: 0, pages: 1, total: 0, items: [], loading: false, seq: 0, cats: [] };
 let pendingEmail = '', es = null, esTimer = null, esFails = 0, cooldownTimer = null, resetCooldownTimer = null, healthPromise = null, healthInfo = null;
+let favItems = [], favSet = new Set(); // Pro: favori oyunlar
 
 const t = (key, vars = {}) => String(((I18N[lang] || I18N.tr)[key] ?? I18N.tr[key] ?? key)).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 const safe = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -219,7 +222,7 @@ function applyI18n() {
   $('auth-submit').textContent = t(mode === 'login' ? 'loginBtn' : 'createAccount');
   $('lang').textContent = lang === 'tr' ? 'TR / EN' : 'EN / TR';
   updateResendLabel(); updateResetLabel();
-  if (catalogBooted) { fillSelects(); renderGameGrid(false); }
+  if (catalogBooted) { fillSelects(); renderFavorites(); renderGameGrid(false); }
   syncPlayerField();
   renderOauthNote();
   renderStorageNote();
@@ -276,14 +279,31 @@ function renderChip() {
   bindIconFallback(chip);
 }
 // Kartları ekler; yalnızca ilk 12 yeni kart kademeli (stagger) animasyon alır (CSS: --i)
+const favStar = g => {
+  if (!user || !user.pro) return '';
+  const on = favSet.has(g.slug);
+  return `<button type="button" class="fav-btn${on ? ' on' : ''}" data-fav="${safe(g.slug)}" aria-label="${safe(t(on ? 'favRemove' : 'favAdd'))}" aria-pressed="${on}">${on ? '★' : '☆'}</button>`;
+};
+// Favori oyunlar (Pro): randevu formunun üstünde önde gösterilir
+function renderFavorites() {
+  const wrap = $('fav-panel'), grid = $('fav-grid');
+  const show = !!(user && user.pro && favItems.length);
+  wrap.hidden = !show;
+  if (!show) { grid.innerHTML = ''; return; }
+  grid.innerHTML = favItems.map(g => `
+    <div role="button" tabindex="0" class="game-card" data-slug="${safe(g.slug)}" data-name="${safe(g.name)}" aria-pressed="${!!selectedGame && selectedGame.slug === g.slug}">
+      ${gameIcon(g)}<span class="name">${safe(g.name)}</span>${favStar(g)}
+    </div>`).join('');
+  bindIconFallback(grid);
+}
 function renderGameGrid(append = false) {
   const grid = $('game-grid');
   const start = append ? grid.children.length : 0;
   const frag = cat.items.slice(start);
   const html = frag.map((g, i) => `
-    <button type="button" class="game-card${append ? ' fresh' : ''}${i < 12 ? ' stag' : ''}" style="--i:${i}" data-slug="${safe(g.slug)}" data-name="${safe(g.name)}" aria-pressed="${!!selectedGame && selectedGame.slug === g.slug}">
-      ${gameIcon(g)}<span class="name">${safe(g.name)}</span>
-    </button>`).join('');
+    <div role="button" tabindex="0" class="game-card${append ? ' fresh' : ''}${i < 12 ? ' stag' : ''}" style="--i:${i}" data-slug="${safe(g.slug)}" data-name="${safe(g.name)}" aria-pressed="${!!selectedGame && selectedGame.slug === g.slug}">
+      ${gameIcon(g)}<span class="name">${safe(g.name)}</span>${favStar(g)}
+    </div>`).join('');
   if (append) grid.insertAdjacentHTML('beforeend', html); else grid.innerHTML = html;
   bindIconFallback(grid);
   const st = $('game-status');
@@ -292,6 +312,34 @@ function renderGameGrid(append = false) {
   else st.textContent = t('gamesCount', { n: cat.total });
   $('game-more').hidden = cat.page >= cat.pages || !cat.items.length;
   renderChip();
+}
+async function loadFavorites() {
+  if (!user || !user.pro) { favItems = []; favSet = new Set(); if (catalogBooted) renderFavorites(); return; }
+  try { const r = await api('/favorites'); favItems = r.items || []; favSet = new Set(favItems.map(g => g.slug)); }
+  catch { favItems = []; favSet = new Set(); }
+  renderFavorites();
+  if (catalogBooted) renderGameGrid(false);
+}
+async function toggleFav(slug) {
+  if (!user || !user.pro) return;
+  const on = favSet.has(slug);
+  try {
+    const r = on
+      ? await api('/favorites/' + encodeURIComponent(slug), { method: 'DELETE' })
+      : await api('/favorites', { method: 'POST', body: JSON.stringify({ slug }) });
+    favItems = r.items || []; favSet = new Set(favItems.map(g => g.slug));
+    renderFavorites(); renderGameGrid(false);
+  } catch (err) { toast(err.message); }
+}
+function chooseGame(slug) {
+  const g = cat.items.find(x => x.slug === slug) || favItems.find(x => x.slug === slug) || selectedGame;
+  if (!g) return;
+  selectedGame = g;
+  document.querySelectorAll('.game-card').forEach(c => c.setAttribute('aria-pressed', c.dataset.slug === g.slug));
+  const card = [...document.querySelectorAll('.game-card')].find(c => c.dataset.slug === g.slug);
+  // Seçilen kartın ikonu kısa bir nabız atar (CSS: [aria-pressed=true])
+  const icon = card && card.querySelector('img,.fallback'); if (icon) { icon.style.animation = 'none'; void icon.offsetWidth; icon.style.animation = ''; }
+  renderChip(); syncPlayerField(); $('player-id').focus();
 }
 function fillSelects() {
   const c = $('game-category'), p = $('game-platform');
@@ -326,13 +374,23 @@ $('game-category').onchange = e => { cat.category = e.target.value; loadCatalog(
 $('game-platform').onchange = e => { cat.platform = e.target.value; loadCatalog(true); };
 $('game-more').onclick = () => loadCatalog(false);
 $('game-grid').addEventListener('click', e => {
-  const card = e.target.closest('.game-card'); if (!card) return;
-  selectedGame = cat.items.find(x => x.slug === card.dataset.slug) || selectedGame;
-  $('game-grid').querySelectorAll('.game-card').forEach(c => c.setAttribute('aria-pressed', c === card));
-  // Seçilen kartın ikonu kısa bir nabız atar (CSS: [aria-pressed=true])
-  const icon = card.querySelector('img,.fallback'); if (icon) { icon.style.animation = 'none'; void icon.offsetWidth; icon.style.animation = ''; }
-  renderChip(); syncPlayerField(); $('player-id').focus();
+  const fav = e.target.closest('[data-fav]');
+  if (fav) { e.stopPropagation(); return toggleFav(fav.dataset.fav); }
+  const card = e.target.closest('.game-card'); if (card) chooseGame(card.dataset.slug);
 });
+$('fav-grid').addEventListener('click', e => {
+  const fav = e.target.closest('[data-fav]');
+  if (fav) { e.stopPropagation(); return toggleFav(fav.dataset.fav); }
+  const card = e.target.closest('.game-card'); if (card) chooseGame(card.dataset.slug);
+});
+function cardKey(e) {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  if (e.target.closest('[data-fav]')) return; // yıldız düğmesi kendi tıklamasını üretir
+  const card = e.target.closest('.game-card'); if (!card) return;
+  e.preventDefault(); chooseGame(card.dataset.slug);
+}
+$('game-grid').addEventListener('keydown', cardKey);
+$('fav-grid').addEventListener('keydown', cardKey);
 let catalogBooted = false;
 async function bootCatalog() {
   if (catalogBooted) return; catalogBooted = true;
@@ -346,12 +404,15 @@ function render() {
   $('verify-wrap').hidden = !verifying || !!user;
   $('reset-wrap').hidden = !resetting || !!user;
   $('app').hidden = !user;
+  if (!user) { favItems = []; favSet = new Set(); }
+  renderFavorites();
   if (user) {
     $('who').textContent = user.username + ' · ' + user.email + (user.pro ? ' · PRO' : '');
     $('pro-note').hidden = !!user.pro;
     const av = $('avatar-img');
     if (/^https?:\/\//i.test(user.avatar || '')) { av.src = user.avatar; av.hidden = false; av.onerror = () => { av.hidden = true; }; } else av.hidden = true;
     bootCatalog();
+    loadFavorites();
     $('start-at').min = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   }
 }

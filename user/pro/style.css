@@ -49,6 +49,11 @@ input:focus,textarea:focus{border-color:var(--accent)}
 .game-card img,.game-card .fallback{width:48px;height:48px;object-fit:contain;margin:0 auto 6px;border-radius:10px;display:block}
 .game-card .fallback{display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font:700 18px 'Space Grotesk',sans-serif}
 .game-card span.name{display:block;font-size:13px;font-weight:600}
+.game-card{position:relative}
+.fav-btn{position:absolute;top:5px;right:5px;width:26px;height:26px;padding:0;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--muted);font-size:14px;line-height:1;display:grid;place-items:center}
+.fav-btn.on{color:var(--warn);border-color:var(--warn)}
+.fav-title{margin:16px 0 0;font:600 16px 'Space Grotesk',sans-serif}
+#fav-grid{max-height:none}
 .messages,.appointments{display:grid;gap:10px;margin-top:16px}
 .bubble,.appointment{padding:13px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
 .bubble p,.appointment p{margin:6px 0;overflow-wrap:anywhere}

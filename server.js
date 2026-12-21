@@ -93,6 +93,7 @@ const MSG = {
   chatConflict: ['İstek kaydedildi. Bu zaman aralığında başka bir randevu bulunduğu için yönetici çakışmayı inceleyecek.', 'Request saved. Another appointment overlaps this time, so the admin will review the conflict.'],
   chatPending: ['Randevu isteğin beklemeye alındı. Zevron yanıt verdiğinde burada canlı göreceksin.', 'Your appointment request is pending. You will see Zevron\'s reply here live.'],
   proOnly: ['Bu özellik Zevron AI Pro içindir. Pro için yöneticiden hesabını açtırabilirsin.', 'This feature is for Zevron AI Pro. Ask the admin to enable Pro for your account.'],
+  favLimit: ['En fazla 50 favori oyun ekleyebilirsin.', 'You can add at most 50 favorite games.'],
   userNotFound: ['Kullanıcı bulunamadı.', 'User not found.']
 };
 const langOf = req => (String(req.get('x-lang') || '').toLowerCase().startsWith('en') ? 1 : 0);
@@ -125,6 +126,12 @@ CREATE TABLE IF NOT EXISTS messages (
  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id),
  appointment_id INTEGER REFERENCES appointments(id), sender TEXT NOT NULL,
  body TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS favorites (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ game_slug TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY (user_id, game_slug)
 );
 CREATE TABLE IF NOT EXISTS push_subscriptions (
  id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL UNIQUE, subscription_json TEXT NOT NULL,
@@ -738,6 +745,31 @@ app.delete('/api/appointments/:id', auth, async (req, res) => {
 });
 app.get('/api/messages', auth, (req, res) => res.json(db.prepare(
   `SELECT id, appointment_id, sender, body, ${TS('created_at')} AS created_at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT 100`).all(req.user.id).reverse()));
+
+// ---------- Favori oyunlar (Pro) ----------
+const favItemsOf = userId => db.prepare('SELECT game_slug FROM favorites WHERE user_id=? ORDER BY created_at DESC, game_slug').all(userId)
+  .map(r => catalog.getGame(db, r.game_slug)).filter(Boolean)
+  .map(g => ({ slug: g.slug, name: g.name, icon: g.icon || null, categoryName: g.categoryName || '' }));
+app.get('/api/favorites', auth, (req, res) => {
+  if (!req.user.is_pro) return fail(req, res, 403, 'proOnly');
+  res.json({ items: favItemsOf(req.user.id) });
+});
+app.post('/api/favorites', auth, (req, res) => {
+  if (!req.user.is_pro) return fail(req, res, 403, 'proOnly');
+  const slug = clean(req.body.slug, 80);
+  const g = slug ? catalog.getGame(db, slug) : null;
+  if (!g) return fail(req, res, 400, 'gameNotFound');
+  const has = db.prepare('SELECT 1 FROM favorites WHERE user_id=? AND game_slug=?').get(req.user.id, g.slug);
+  const count = db.prepare('SELECT COUNT(*) c FROM favorites WHERE user_id=?').get(req.user.id).c;
+  if (!has && count >= 50) return fail(req, res, 400, 'favLimit');
+  if (!has) db.prepare('INSERT INTO favorites(user_id, game_slug) VALUES(?,?)').run(req.user.id, g.slug);
+  res.json({ items: favItemsOf(req.user.id) });
+});
+app.delete('/api/favorites/:slug', auth, (req, res) => {
+  if (!req.user.is_pro) return fail(req, res, 403, 'proOnly');
+  db.prepare('DELETE FROM favorites WHERE user_id=? AND game_slug=?').run(req.user.id, clean(req.params.slug, 80));
+  res.json({ items: favItemsOf(req.user.id) });
+});
 
 // ---------- SSE köprüsü: 2 dk'lık event token ----------
 const tokenVersionOk = p => {
