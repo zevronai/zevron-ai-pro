@@ -1,6 +1,6 @@
 # Zevron AI Pro
 
-Oyun randevu ekosistemi: **herkese açık kullanıcı sitesi + mobil kullanıcı uygulaması (Zevron AI Randevu)**, **yalnızca Zevron'a özel yönetici uygulaması (Zevron Admin)** ve ortak **Node.js/SQLite sunucusu**. Tamamı ücretsiz katmanlarda çalışır (Render Free, GitHub Free, Brevo/Gmail). Proje sahibinin yeni e-posta hesabı: **zevronapp@gmail.com** (Brevo gönderen adresi, Google OAuth ve Gmail uygulama şifresi bu hesaba göre ayarlanır).
+Oyun randevu ekosistemi: **herkese açık kullanıcı sitesi (Zevron AI klasik + Zevron AI Pro) ve mobil kullanıcı uygulaması (Zevron AI Randevu)**, **yalnızca Zevron'a özel yönetici uygulaması (Zevron Admin)** ve ortak **Node.js/SQLite sunucusu**. Tamamı ücretsiz katmanlarda çalışır (Render Free, GitHub Free, Brevo/Gmail). Proje sahibinin yeni e-posta hesabı: **zevronapp@gmail.com** (Brevo gönderen adresi, Google OAuth ve Gmail uygulama şifresi bu hesaba göre ayarlanır).
 
 ## İlkeler
 - **Uydurma veri yok.** Kullanıcı, randevu ve mesaj tabloları boş başlar; her kayıt gerçek bir kullanıcı etkileşimidir.
@@ -12,11 +12,12 @@ Oyun randevu ekosistemi: **herkese açık kullanıcı sitesi + mobil kullanıcı
 ## Klasörler
 | Yol | İş |
 |---|---|
-| `server.js`, `lib/` | Express 5 API, SSE, SQLite, katalog (FTS5), e-posta (Brevo/SMTP) |
-| `public/` | Kullanıcı sitesi (aynı kod APK içinde de çalışır) |
-| `admin-app/` | Yönetici PWA (manifest, sw.js, 192/512 ikon) — adres: `/admin` |
-| `user-app/` | Capacitor kabuğu: **Zevron AI Randevu** (`com.zevron.randevu`) |
-| `capacitor.config.json` | Admin APK (`com.zevron.admin`) |
+| `server.js`, `lib/` | Express 5 API, SSE, SQLite, katalog (FTS5), e-posta (Brevo/SMTP) — tüm uygulamaların ortak sunucusu |
+| `admin/` | Yönetici uygulaması (yalnızca Zevron) — adres: `/admin` |
+| `user/pro/` | Kullanıcı uygulaması — **Zevron AI Pro** (Zevron AI sohbeti, 1/2/3 saat süre, not, kategori/platform filtreleri) — adres: `/pro` |
+| `user/free/` | Kullanıcı uygulaması — **Zevron AI (prosuz / klasik)** (arama, randevu formu, lobi) — adres: `/` |
+| `user-app/` | Capacitor kabuğu: **Zevron AI Randevu** (`com.zevron.randevu`) — varsayılan `user/free`, `APP=pro` ile `user/pro` |
+| `capacitor.config.json` | Admin APK (`com.zevron.admin`, webDir `admin`) |
 | `.github/workflows/` | `build-apk.yml` (Admin), `build-user-apk.yml` (Randevu) |
 | `data/games.seed.json` | Başlangıç oyun kataloğu |
 | `scripts/import-games.js` | Katalog içe aktarma CLI |
@@ -29,7 +30,7 @@ Oyun randevu ekosistemi: **herkese açık kullanıcı sitesi + mobil kullanıcı
    - E-posta (aşağıya bak): `BREVO_API_KEY` + `MAIL_FROM`.
    - İsteğe bağlı: `ADMIN_EMAIL` (varsayılan `zevronapp@gmail.com`), `AI_API_KEY`, `GOOGLE_CLIENT_ID/SECRET`, `VAPID_*`.
 4. Deploy et. `https://<servis>.onrender.com/api/health` tüm servis durumlarını ve katalog sayısını gösterir.
-5. Servis adresin `zevron-ai-pro.onrender.com` değilse `public/app.js` içindeki `PROD_URL` değerini güncelle.
+5. Servis adresin `zevron-ai-pro.onrender.com` değilse `user/pro/app.js` ve `user/free/app.js` içindeki `PROD_URL` değerini güncelle.
 
 Yerelde: `cp .env.example .env`, değerleri doldur, `npm install`, `npm start` → http://localhost:3000
 
@@ -60,7 +61,7 @@ Geçmiş zaman engellenir; süre 1/2/3 saat; çakışma uyarısı; kullanıcı y
 Depoya push edince yalnızca ilgili klasör değişmişse ilgili iş akışı çalışır (`paths` filtresi). İndirmek için: GitHub → **Actions** → son başarılı çalışma → **Artifacts**:
 - **Zevron-Admin** → Zevron'un yönetici uygulaması (`com.zevron.admin`)
 - **Zevron-Randevu** → kullanıcı uygulaması (`com.zevron.randevu`)
-Bunlar *debug* APK'dır; telefonda "bilinmeyen kaynaklardan yükleme"ye izin ver. Alternatif: `admin-app/` PWA'sını PWABuilder.com'a verip APK üretebilirsin (manifest ve `sw.js` hazırdır).
+Bunlar *debug* APK'dır; telefonda "bilinmeyen kaynaklardan yükleme"ye izin ver. Alternatif: `admin/` PWA'sını PWABuilder.com'a verip APK üretebilirsin (manifest ve `sw.js` hazırdır).
 
 ## Ücretsiz katman sınırları (dürüst notlar)
 - **Render Free uyur** (~50 sn ilk açılış): arayüz "Sunucu uyanıyor…" bandı gösterir. Ücretsiz bir ping servisiyle (ör. UptimeRobot, `/api/health`) uyanık tutabilirsin.
@@ -70,7 +71,7 @@ Bunlar *debug* APK'dır; telefonda "bilinmeyen kaynaklardan yükleme"ye izin ver
 - CORS: `CORS_ORIGIN=*` varsayılan; istersen alan adınla sınırla (APK kökenleri otomatik izinlidir).
 
 ## Animasyonlar
-Tüm animasyonlar saf CSS (`public/style.css`, `admin-app/style.css`) ile yapılır; harici kütüphane yoktur. Yalnızca `transform` ve `opacity` canlandırılır. `prefers-reduced-motion: reduce` altında tüm animasyonlar kapanır. Kısa yorumlar CSS içindedir.
+Tüm animasyonlar saf CSS (`user/pro/style.css`, `user/free/style.css`, `admin/style.css`) ile yapılır; harici kütüphane yoktur. Yalnızca `transform` ve `opacity` canlandırılır. `prefers-reduced-motion: reduce` altında tüm animasyonlar kapanır. Kısa yorumlar CSS içindedir.
 
 ## Manuel test
 1. `/api/health` → `ok:true`, `games:1638`.

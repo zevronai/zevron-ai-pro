@@ -1,0 +1,158 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+:root{color-scheme:dark;--bg:#090d18;--panel:#121a2b;--text:#eef3ff;--muted:#a3b0c8;--line:#2a3852;--accent:#8b7cff;--accent2:#46d9c2;--warn:#f0b44b;--bad:#ff8585}
+body.light{color-scheme:light;--bg:#f2f5fb;--panel:#fff;--text:#182238;--muted:#566379;--line:#d3dbea;--accent:#5b4ce0;--accent2:#0f9d8a;--warn:#a96b00;--bad:#c0392b}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -20%,#27305d 0,transparent 50%),var(--bg);color:var(--text);font-family:'DM Sans',system-ui,sans-serif;min-height:100vh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);animation:fadeIn .3s ease both;transition:background-color .35s ease,color .35s ease}
+body.light{background:#f2f5fb}
+header{height:76px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(calc((100vw - 1000px)/2),20px)}
+.brand{text-decoration:none;color:var(--text);font:700 18px 'Space Grotesk',sans-serif;letter-spacing:2px;display:flex;gap:10px;align-items:center}
+.mark{background:linear-gradient(135deg,var(--accent),var(--accent2));width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#fff}
+.pro-badge{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font:700 10px 'Space Grotesk',sans-serif;letter-spacing:1px;padding:3px 7px;border-radius:999px}
+nav{display:flex;gap:8px}
+button{font:inherit;cursor:pointer;border:0;color:var(--text)}
+button:disabled{opacity:.6;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+nav button,.ghost,.tab{background:transparent;border:1px solid var(--line);border-radius:10px;padding:9px 13px}
+main{max-width:760px;margin:0 auto;padding:42px 20px}
+.hero{text-align:center;padding:30px 0 35px}
+.eyebrow{color:var(--accent2);font-size:12px;letter-spacing:4px;font-weight:700}
+.hero h1{font:700 clamp(34px,8vw,62px)/1.04 'Space Grotesk',sans-serif;margin:12px 0}
+.hero em{font-style:normal;color:var(--accent2)}
+.muted{color:var(--muted);line-height:1.6}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:24px;margin:16px 0;box-shadow:0 18px 50px #0002}
+.panel h2{margin:0 0 6px;font:600 20px 'Space Grotesk',sans-serif}
+.social{display:grid;grid-template-columns:1fr;gap:10px}
+.socialbtn{display:flex;align-items:center;justify-content:center;gap:10px;padding:13px;background:transparent;border:1px solid var(--line);border-radius:12px;font-weight:600}
+.socialbtn svg{width:21px;height:21px}
+.notice{color:var(--muted);font-size:13px;min-height:18px;margin:8px 0 0;line-height:1.5}
+.notice.err{color:var(--bad)}
+.notice.ok{color:var(--accent2)}
+.tabs{display:flex;gap:8px;margin:22px 0 16px}
+.tab{flex:1}
+.tab.active{background:#8b7cff22;border-color:var(--accent);color:var(--accent)}
+form{display:grid;gap:13px}
+label{display:grid;gap:7px;color:var(--muted);font-size:13px}
+input,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--text);font:inherit;outline:none}
+input:focus,textarea:focus{border-color:var(--accent)}
+.primary{background:linear-gradient(100deg,var(--accent),#5d9cf8);color:#fff;padding:13px;border-radius:11px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.profile{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.profile .row{margin-top:0}
+.who{display:flex;align-items:center;gap:12px;min-width:0}
+.who p{margin:0;overflow-wrap:anywhere}
+.avatar{width:46px;height:46px;border-radius:50%;object-fit:cover;border:1px solid var(--line)}
+.game-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin:12px 0}
+.game-card{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px 8px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.game-card:hover{border-color:var(--accent);transform:translateY(-4px) scale(1.03);box-shadow:0 0 0 1px #8b7cff55,0 10px 24px #8b7cff33}
+.game-card[aria-pressed=true]{border-color:var(--accent);background:#8b7cff1f;box-shadow:0 0 0 1px #8b7cff66}
+.game-card[aria-pressed=true] img,.game-card[aria-pressed=true] .fallback{animation:pulse .4s ease}
+.game-card img,.game-card .fallback{width:48px;height:48px;object-fit:contain;margin:0 auto 6px;border-radius:10px;display:block}
+.game-card .fallback{display:grid;place-items:center;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font:700 18px 'Space Grotesk',sans-serif}
+.game-card span.name{display:block;font-size:13px;font-weight:600}
+.messages,.appointments{display:grid;gap:10px;margin-top:16px}
+.bubble,.appointment{padding:13px;border:1px solid var(--line);border-radius:12px;background:#ffffff05}
+.bubble p,.appointment p{margin:6px 0;overflow-wrap:anywhere}
+.bubble small,.appointment small{color:var(--muted)}
+.bubble.admin{border-color:#46d9c255}
+.status{display:inline-block;border-radius:99px;padding:4px 9px;font-size:11px;background:#f0b44b22;color:var(--warn);margin-left:6px}
+.status.approved{background:#46d9c222;color:var(--accent2)}
+.status.rejected{background:#ff686822;color:var(--bad)}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:30px}
+footer p{margin:4px 0}
+.wake{position:sticky;top:0;z-index:20;background:var(--warn);color:#1b1300;text-align:center;padding:10px 14px;font-weight:600;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:center}
+[hidden]{display:none!important}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(92vw,460px);background:var(--panel);color:var(--text);border:1px solid var(--accent2);border-radius:14px;padding:12px 16px;box-shadow:0 12px 40px #0006;z-index:30;font-size:14px}
+.spinner{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin .7s linear infinite}
+@media(max-width:560px){.panel{padding:18px}.hero{padding-top:12px}}
+
+/* =====================================================================
+   Katalog ve rozetler
+   ===================================================================== */
+.catalog-filters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:14px 0 6px}
+.catalog-filters input{grid-column:1/-1}
+select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px;color:var(--text);font:inherit;outline:none}
+.game-chip{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--accent);border-radius:14px;background:#8b7cff1f;margin:8px 0}
+.game-chip img,.game-chip .fallback{width:40px;height:40px;object-fit:contain;border-radius:9px;display:grid;place-items:center}
+.game-chip .fallback{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font:700 15px 'Space Grotesk',sans-serif}
+.game-chip small{display:block;color:var(--muted)}
+.game-grid{max-height:360px;overflow-y:auto;padding:2px}
+.more{width:100%;margin-top:8px}
+.status.cancelled,.status.expired{background:#8a93a622;color:var(--muted)}
+.appointment .row{margin-top:8px}
+.appointment .cancel{padding:6px 11px;font-size:13px}
+
+/* =====================================================================
+   ANİMASYONLAR — saf CSS; yalnızca transform/opacity animasyonu.
+   Her blok kısa bir yorumla açıklanır.
+   ===================================================================== */
+/* fadeIn: yumuşak belirme */
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+/* fadeUp: aşağıdan yukarı belirme (paneller, kartlar) */
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+/* scaleIn: küçükten normale (toast, seçilen oyun etiketi) */
+@keyframes scaleIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+/* pulse: dikkat çekmek için hafif büyüyüp küçülme (başarı mesajı, değişen durum, uyanma göstergesi) */
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+/* shake: hata durumunda yatay sallanma */
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+/* fadeOut: kaldırılan öğe (iptal) — 250 ms */
+@keyframes fadeOut{to{opacity:0;transform:scale(.97)}}
+/* spin: yükleniyor göstergesi */
+@keyframes spin{to{transform:rotate(360deg)}}
+/* veilOut: tema geçişi perdesi (350 ms) */
+@keyframes veilOut{from{opacity:1}to{opacity:0}}
+
+/* Panel girişi: sıradaki her panel 60 ms geç başlar (gizliyken animasyon çalışmaz: display:none) */
+.panel,.hero{animation:fadeUp .45s ease both}
+main>.panel:nth-of-type(1){animation-delay:60ms}
+main>.panel:nth-of-type(2),#app>:nth-child(2){animation-delay:120ms}
+#app>:nth-child(3){animation-delay:180ms}
+#app>:nth-child(4){animation-delay:240ms}
+#app>:nth-child(5){animation-delay:300ms}
+#app>:nth-child(6){animation-delay:360ms}
+/* Hero: eyebrow yumuşak belirir (400 ms), başlık aşağıdan gelir (500 ms) */
+.eyebrow{animation:fadeIn .4s ease both}
+.hero h1{animation:fadeUp .5s cubic-bezier(.22,1,.36,1) both}
+/* Oyun kartları: yalnızca ilk 12 kart, 30 ms arayla */
+.game-card.stag{animation:fadeUp .35s ease both;animation-delay:calc(var(--i,0)*30ms)}
+.appointment,.bubble{animation:fadeIn .3s ease both}
+.bubble.fresh{animation:fadeUp .3s ease both}
+.game-chip{animation:scaleIn .25s ease both}
+/* Rozet değiştiğinde nabız */
+.status.changed{animation:pulse .6s ease 2}
+/* Kart iptal olurken solma */
+.appointment.leaving{animation:fadeOut .25s ease forwards;pointer-events:none}
+.appointment.shake{animation:shake .4s ease}
+/* Bildirim satırları: hata sallanır, başarı nabız atar (JS sınıfı yeniden ekler) */
+.notice.shake{animation:shake .4s ease}
+.notice.pulse{animation:pulse .5s ease}
+/* Toast ve uyanma bandı */
+.toast.in{animation:scaleIn .22s ease both}
+.wake{animation:fadeIn .25s ease both}
+.wake .spinner{animation:spin .7s linear infinite}
+/* Hover/active: yalnızca etkileşimli öğelerde; will-change sadece hover hedeflerinde */
+.game-card,.primary,.ghost,.socialbtn,nav button,.tab{transition:transform .15s ease,opacity .15s ease,border-color .15s ease,box-shadow .15s ease,filter .15s ease;will-change:transform}
+.game-card:hover,.ghost:hover,.socialbtn:hover,nav button:hover{transform:translateY(-2px)}
+.primary:hover{transform:translateY(-1px);filter:brightness(1.1);box-shadow:0 8px 24px #8b7cff55}
+.game-card img,.game-card .fallback{transition:transform .18s ease}
+.game-card:hover img,.game-card:hover .fallback{transform:scale(1.08) rotate(-3deg)}
+button:active,.ghost:active,.socialbtn:active,.tab:active,nav button:active{transform:scale(.96)}
+.game-card:active,.primary:active{transform:scale(.97)}
+/* Yeni eklenen (Daha fazla) kartlar: ilk 12 kademeli, kalanı anında fadeUp */
+.game-card.fresh{animation:fadeUp .3s ease both}
+.game-card.fresh.stag{animation-delay:calc(var(--i,0)*30ms)}
+/* Boş sonuç mesajı */
+.game-grid:empty+.notice:not(:empty){animation:fadeUp .3s ease both}
+/* Sohbet/lobi kartları: durum değişince kısa nabız */
+.appointment.pulse{animation:pulse .3s ease}
+/* Girdi odak parıltısı (box-shadow opacity değil ama yalnızca odakta, kısa) */
+input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px #8b7cff33;transition:box-shadow .2s ease}
+/* Tema geçişi: eski renkte perde saydamlaşır */
+body::after{content:'';position:fixed;inset:0;background:var(--veil,transparent);opacity:0;pointer-events:none;z-index:40}
+body.veil::after{animation:veilOut .35s ease forwards}
+/* Hareket azaltma tercihi: tüm animasyon ve geçişler kapanır */
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+  .wake .spinner,.spinner{animation-duration:2s!important;animation-iteration-count:infinite!important}
+}
+@media(max-width:560px){.catalog-filters{grid-template-columns:1fr 1fr}}

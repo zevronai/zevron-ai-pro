@@ -1,7 +1,8 @@
 'use strict';
 // =====================================================================
-//  Zevron AI — kullanıcı arayüzü (site + "Zevron AI Randevu" mobil uygulaması)
-//  Tek kaynak: bu dosya hem Render'daki sitede hem Capacitor APK içinde çalışır.
+//  Zevron AI (klasik / prosuz) — kullanıcı arayüzü (site + "Zevron AI Randevu" mobil uygulaması)
+//  Klasik özellikler: oyun arama, randevu formu (2 saat), lobi ve canlı bildirim.
+//  Pro sürüm: ../pro/app.js (sohbet, 1/2/3 saat süre, not, kategori/platform filtreleri)
 // =====================================================================
 
 // ---------- API_BASE: tek yerde tanımlı ----------
@@ -216,7 +217,7 @@ function applyI18n() {
   $('auth-submit').textContent = t(mode === 'login' ? 'loginBtn' : 'createAccount');
   $('lang').textContent = lang === 'tr' ? 'TR / EN' : 'EN / TR';
   updateResendLabel(); updateResetLabel();
-  if (catalogBooted) { fillSelects(); renderGameGrid(false); }
+  if (catalogBooted) { renderGameGrid(false); }
   syncPlayerField();
   renderOauthNote();
   renderStorageNote();
@@ -288,13 +289,6 @@ function renderGameGrid(append = false) {
   $('game-more').hidden = cat.page >= cat.pages || !cat.items.length;
   renderChip();
 }
-function fillSelects() {
-  const c = $('game-category'), p = $('game-platform');
-  c.innerHTML = `<option value="">${safe(t('allCats'))}</option>` + cat.cats.map(x => `<option value="${safe(x.slug)}">${safe(x.name)} (${x.count})</option>`).join('');
-  c.value = cat.category;
-  p.innerHTML = `<option value="">${safe(t('allPlat'))}</option>` + ['pc', 'mobile', 'console', 'crossplay'].map(x => `<option value="${x}">${safe(t('pl_' + x))}</option>`).join('');
-  p.value = cat.platform;
-}
 async function loadCatalog(reset) {
   const seq = ++cat.seq; // eski yanıt yenisini ezmesin
   if (reset) { cat.page = 0; cat.items = []; }
@@ -303,7 +297,7 @@ async function loadCatalog(reset) {
   $('game-status').textContent = t('loadingGames'); $('game-more').disabled = true;
   try {
     const qs = new URLSearchParams({ page: cat.page + 1, limit: 24, sort: cat.q ? 'relevance' : 'popular' });
-    if (cat.q) qs.set('q', cat.q); if (cat.category) qs.set('category', cat.category); if (cat.platform) qs.set('platform', cat.platform);
+    if (cat.q) qs.set('q', cat.q);
     const r = await api('/games?' + qs);
     if (seq !== cat.seq) return;
     cat.page = r.page; cat.pages = r.pages; cat.total = r.total;
@@ -317,8 +311,6 @@ async function loadCatalog(reset) {
 }
 let catTimer = null;
 $('game-search').addEventListener('input', e => { clearTimeout(catTimer); catTimer = setTimeout(() => { cat.q = e.target.value.trim(); loadCatalog(true); }, 250); });
-$('game-category').onchange = e => { cat.category = e.target.value; loadCatalog(true); };
-$('game-platform').onchange = e => { cat.platform = e.target.value; loadCatalog(true); };
 $('game-more').onclick = () => loadCatalog(false);
 $('game-grid').addEventListener('click', e => {
   const card = e.target.closest('.game-card'); if (!card) return;
@@ -331,8 +323,7 @@ $('game-grid').addEventListener('click', e => {
 let catalogBooted = false;
 async function bootCatalog() {
   if (catalogBooted) return; catalogBooted = true;
-  try { cat.cats = await api('/games/categories'); } catch { cat.cats = []; }
-  fillSelects(); loadCatalog(true);
+  loadCatalog(true);
 }
 
 // ---------- Ekran yönetimi ----------
@@ -516,20 +507,11 @@ $('profile-form').onsubmit = async e => {
   finally { setBusy(btn, false); }
 };
 
-// ---------- Randevu ve sohbet ----------
+// ---------- Randevu ----------
 async function loadData() {
   if (!user) return;
-  try {
-    const [a, m] = await Promise.all([api('/appointments'), api('/messages')]);
-    paintLobby(a);
-    const msgBox = $('messages'), oldCount = msgBox.children.length;
-    msgBox.innerHTML = m.map(x => `
-      <div class="bubble ${x.sender === 'zevron' ? 'admin' : ''}">
-        <b>${x.sender === 'zevron' ? t('zevronAi') : t('you')}</b>
-        <p>${safe(x.body)}</p><small>${fmtDate(x.created_at)}</small>
-      </div>`).join('');
-    if (m.length > oldCount && oldCount > 0) { const last = msgBox.lastElementChild; last.classList.add('fresh'); last.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
-  } catch (err) { msg('chat-msg', err.message, 'err'); }
+  try { paintLobby(await api('/appointments')); }
+  catch (err) { toast(err.message); }
 }
 // Lobi: imza değişmediyse yeniden çizmez (sessiz yenileme, zıplama yok). Değişen durum rozeti nabız atar.
 let lobbySig = '', lastStatus = new Map();
@@ -574,19 +556,10 @@ $('booking-form').onsubmit = async e => {
   if (isNaN(when.getTime())) return msg('booking-msg', t('badTime'), 'err');
   const btn = $('book-submit'); setBusy(btn, true); msg('booking-msg', '');
   try {
-    const r = await api('/appointments/book', { method: 'POST', body: JSON.stringify({ game_slug: selectedGame.slug, player_id: $('player-id').value, duration_hours: Number($('duration').value), start_at: when.toISOString(), note: $('note').value }) });
+    const r = await api('/appointments/book', { method: 'POST', body: JSON.stringify({ game_slug: selectedGame.slug, player_id: $('player-id').value, start_at: when.toISOString() }) });
     msg('booking-msg', t('inviteSent') + (r.conflict ? t('conflictWarn') : ''), 'ok');
-    $('booking-form').reset(); $('duration').value = '2'; loadData();
+    $('booking-form').reset(); loadData();
   } catch (err) { msg('booking-msg', err.message, 'err'); }
-  finally { setBusy(btn, false); }
-};
-$('chat-form').onsubmit = async e => {
-  e.preventDefault();
-  const box = $('chat-text'), btn = $('chat-submit'); setBusy(btn, true); msg('chat-msg', '');
-  try {
-    const r = await api('/chat', { method: 'POST', body: JSON.stringify({ message: box.value, tz_offset: new Date().getTimezoneOffset() }) });
-    msg('chat-msg', r.reply, 'ok'); box.value = ''; loadData();
-  } catch (err) { msg('chat-msg', err.message, 'err'); }
   finally { setBusy(btn, false); }
 };
 
@@ -605,10 +578,6 @@ async function connectEvents() {
     es = new EventSource(API_BASE + '/api/events?token=' + encodeURIComponent(eventToken));
     es.addEventListener('ready', () => { esFails = 0; });
     ['appointment_update', 'appointment_removed', 'appointments_cleared'].forEach(n => es.addEventListener(n, reloadSoon));
-    es.addEventListener('message', ev => {
-      reloadSoon();
-      try { const d = JSON.parse(ev.data); if (d.sender === 'zevron' && d.body) toast(t('toastReply', { t: d.body })); } catch {}
-    });
     es.onerror = () => { closeEvents(); scheduleReconnect(); }; // event token 2 dk ömürlü: her yeniden bağlanmada yenisi alınır
   } catch (err) {
     // Şifre sıfırlandıysa / oturum düştüyse yeniden bağlanmayı deneme, kullanıcıyı çıkışa al

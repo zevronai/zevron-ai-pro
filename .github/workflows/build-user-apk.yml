@@ -1,10 +1,10 @@
 name: Build Zevron Randevu APK
-# Yalnızca kullanıcı arayüzü (public/) veya user-app/ değişince çalışır: ücretsiz Actions dakikalarını korur.
+# Yalnızca kullanıcı arayüzü (user/) veya user-app/ değişince çalışır: ücretsiz Actions dakikalarını korur.
 on:
   push:
     branches: [main]
     paths:
-      - "public/**"
+      - "user/**"
       - "user-app/**"
       - ".github/workflows/build-user-apk.yml"
   workflow_dispatch:
@@ -38,7 +38,7 @@ jobs:
           packages: "platform-tools"
       - name: Install dependencies
         run: npm install
-      - name: Copy public/ to www/
+      - name: Copy user/free to www/
         run: node scripts/prepare-www.js
       - name: Add Android project
         run: npx cap add android

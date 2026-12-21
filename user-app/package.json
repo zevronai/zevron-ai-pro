@@ -2,7 +2,7 @@
   "name": "zevron-randevu-app",
   "version": "1.0.0",
   "private": true,
-  "description": "Zevron AI Randevu — kullanıcı mobil uygulaması (Capacitor). Web arayüzü ../public klasöründen kopyalanır.",
+  "description": "Zevron AI Randevu — kullanıcı mobil uygulaması (Capacitor). Web arayüzü ../user/free klasöründen kopyalanır (Pro için APP=pro).",
   "scripts": {
     "prepare:www": "node scripts/prepare-www.js",
     "patch:android": "node scripts/patch-android.js"

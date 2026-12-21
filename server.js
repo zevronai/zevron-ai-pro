@@ -192,9 +192,10 @@ const authLimiter = rateLimit({ windowMs: 60_000, limit: 5, skipSuccessfulReques
 // Yönetici anahtarı kaba kuvvetine karşı: yalnızca BAŞARISIZ istekler sayılır
 const adminFailLimiter = rateLimit({ windowMs: 60_000, limit: 10, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, handler: limitHandler });
 
-app.use(express.static(path.join(__dirname, 'public')));
-app.get('/admin', (req, res) => res.redirect(302, '/admin-app/')); // kısa adres (sitede link yok; yalnızca elle yazılır)
-app.use('/admin-app', express.static(path.join(__dirname, 'admin-app')));
+// Statik uygulamalar: / = Zevron AI (klasik), /pro = Zevron AI Pro, /admin = Zevron Admin (yalnızca Zevron)
+app.use(express.static(path.join(__dirname, 'user', 'free')));
+app.use('/pro', express.static(path.join(__dirname, 'user', 'pro')));
+app.use('/admin', express.static(path.join(__dirname, 'admin'))); // kısa adres: /admin -> /admin/ (sitede link yok; yalnızca elle yazılır)
 
 // ---------- Canlı bildirim (SSE) ----------
 const clients = new Set();
@@ -580,7 +581,7 @@ const mailDate = iso => {
 };
 function notifyAdmin(subject, lines) {
   if (!mailer.enabled || !ADMIN_EMAIL) return; // e-posta servisi yoksa randevu akışını bozma
-  const text = [...lines, '', `Yönetici uygulaması: ${BASE_URL}/admin-app/`].join('\n');
+  const text = [...lines, '', `Yönetici uygulaması: ${BASE_URL}/admin/`].join('\n');
   mailer.sendText(ADMIN_EMAIL, `[Zevron] ${subject}`, text).catch(e => console.error('[admin-mail] gönderilemedi:', e.kind || e.message));
 }
 async function pushAdmins(payload) {
@@ -634,7 +635,7 @@ app.post('/api/appointments/book', auth, async (req, res) => {
     ...(conflict ? ['Not: Bu saatte başka bir randevu var (çakışma).'] : [])
   ]);
   emit('appointment', appointment);
-  await pushAdmins({ title: 'Yeni oyun daveti', body: `${req.user.username}: ${g.name} (${playerId})`, appointmentId: appointment.id, url: '/admin-app/' });
+  await pushAdmins({ title: 'Yeni oyun daveti', body: `${req.user.username}: ${g.name} (${playerId})`, appointmentId: appointment.id, url: '/admin/' });
   res.status(201).json({ appointment, conflict: !!conflict });
 });
 
@@ -665,7 +666,7 @@ app.post('/api/chat', auth, async (req, res) => {
     ...(conflict ? ['Not: Bu zaman aralığında başka bir randevu var (çakışma).'] : [])
   ]);
   emit('appointment', appointment);
-  await pushAdmins({ title: 'Yeni oyun randevusu', body: `${req.user.username}: ${intent.game.name}`, appointmentId: appointment.id, url: '/admin-app/' });
+  await pushAdmins({ title: 'Yeni oyun randevusu', body: `${req.user.username}: ${intent.game.name}`, appointmentId: appointment.id, url: '/admin/' });
   res.status(201).json({ appointment, reply, conflict: !!conflict });
 });
 
@@ -691,7 +692,7 @@ app.delete('/api/appointments/:id', auth, async (req, res) => {
     `Randevu No: #${ap.id}`
   ]);
   emit('appointment_update', updated);
-  await pushAdmins({ title: 'Randevu iptal edildi', body: `${req.user.username}: ${ap.game}`, appointmentId: ap.id, url: '/admin-app/' });
+  await pushAdmins({ title: 'Randevu iptal edildi', body: `${req.user.username}: ${ap.game}`, appointmentId: ap.id, url: '/admin/' });
   res.json(updated);
 });
 app.get('/api/messages', auth, (req, res) => res.json(db.prepare(
@@ -813,8 +814,9 @@ app.get('/api/push/public-key', (req, res) => res.json({ key: process.env.VAPID_
 
 // ---------- Sayfalar ve hata yönetimi ----------
 app.use('/api', (req, res) => fail(req, res, 404, 'notFound'));
-app.get(['/admin-app', '/admin-app/*path'], (req, res) => res.sendFile(path.join(__dirname, 'admin-app', 'index.html')));
-app.get('*path', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get(['/admin', '/admin/*path'], (req, res) => res.sendFile(path.join(__dirname, 'admin', 'index.html')));
+app.get(['/pro', '/pro/*path'], (req, res) => res.sendFile(path.join(__dirname, 'user', 'pro', 'index.html')));
+app.get('*path', (req, res) => res.sendFile(path.join(__dirname, 'user', 'free', 'index.html')));
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   if (err && err.type === 'entity.parse.failed') return fail(req, res, 400, 'badJson');

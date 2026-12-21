@@ -26,9 +26,9 @@ data/*
 
 # --- Android / Capacitor üretilen dosyalar ---
 android/
-admin-app/android/
-admin-app/ios/
-admin-app/.capacitor/
+admin/android/
+admin/ios/
+admin/.capacitor/
 user-app/android/
 user-app/www/
 user-app/node_modules/

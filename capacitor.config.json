@@ -1,7 +1,7 @@
 {
   "appId": "com.zevron.admin",
   "appName": "Zevron Admin",
-  "webDir": "admin-app",
+  "webDir": "admin",
   "server": { "androidScheme": "https" },
   "android": { "allowMixedContent": false }
 }

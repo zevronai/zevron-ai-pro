@@ -1,10 +1,10 @@
 name: Build Zevron Admin APK
-# Yalnızca admin-app/ veya admin Capacitor ayarı değişince çalışır: ücretsiz Actions dakikalarını korur.
+# Yalnızca admin/ veya admin Capacitor ayarı değişince çalışır: ücretsiz Actions dakikalarını korur.
 on:
   push:
     branches: [main]
     paths:
-      - "admin-app/**"
+      - "admin/**"
       - "capacitor.config.json"
       - ".github/workflows/build-apk.yml"
   workflow_dispatch:
