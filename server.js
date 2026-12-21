@@ -137,6 +137,11 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
  id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL UNIQUE, subscription_json TEXT NOT NULL,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS user_push_subscriptions (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ endpoint TEXT NOT NULL UNIQUE, subscription_json TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS email_codes (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -612,6 +617,18 @@ async function pushAdmins(payload) {
     catch (e) { if (e.statusCode === 404 || e.statusCode === 410) db.prepare('DELETE FROM push_subscriptions WHERE id=?').run(s.id); }
   }
 }
+// Kullanıcının kendi cihazlarına Web Push bildirimi (randevu onay/ret/hatırlatma)
+const userAppUrl = userId => db.prepare('SELECT is_pro FROM users WHERE id=?').get(userId)?.is_pro ? '/pro/' : '/';
+async function pushUser(userId, payload) {
+  if (!pushEnabled) return;
+  for (const s of db.prepare('SELECT * FROM user_push_subscriptions WHERE user_id=?').all(userId)) {
+    try { await webpush.sendNotification(JSON.parse(s.subscription_json), JSON.stringify(payload)); }
+    catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) db.prepare('DELETE FROM user_push_subscriptions WHERE id=?').run(s.id);
+      else console.error('[user-push] gönderilemedi:', e.statusCode || e.message);
+    }
+  }
+}
 const pendingCount = userId => db.prepare("SELECT COUNT(*) c FROM appointments WHERE user_id=? AND status='pending'").get(userId).c;
 const addMessage = (userId, apptId, sender, body) => db.prepare('INSERT INTO messages(user_id,appointment_id,sender,body) VALUES(?,?,?,?)').run(userId, apptId, sender, body);
 
@@ -627,25 +644,28 @@ function expireOld() {
   return rows.length;
 }
 
-// Yaklaşan onaylı randevu için kullanıcıya bir kez hatırlatma e-postası gönder
+// Yaklaşan onaylı randevu için kullanıcıya bir kez hatırlatma e-postası ve telefon bildirimi gönder
 async function sendReminders() {
-  if (!mailer.enabled) return 0; // e-posta servisi açılınca kalanlar yakalanır
+  if (!mailer.enabled && !pushEnabled) return 0; // e-posta/push servisi açılınca kalanlar yakalanır
   const now = new Date(), until = new Date(now.getTime() + 60 * 60_000);
-  const rows = db.prepare(`SELECT a.id, a.game, a.start_at, a.duration_min, u.email, u.username
+  const rows = db.prepare(`SELECT a.id, a.user_id, a.game, a.start_at, a.duration_min, u.email, u.username, u.is_pro
     FROM appointments a JOIN users u ON u.id=a.user_id
     WHERE a.status='approved' AND a.reminder_sent=0 AND a.start_at IS NOT NULL
       AND datetime(a.start_at) >= datetime(?) AND datetime(a.start_at) <= datetime(?)`).all(now.toISOString(), until.toISOString());
   for (const r of rows) {
     db.prepare('UPDATE appointments SET reminder_sent=1 WHERE id=?').run(r.id); // tekrar göndermeyi engelle
-    try {
-      await mailer.sendText(r.email, `[Zevron] Randevu hatırlatması: ${r.game}`, [
-        `Merhaba ${r.username},`, '',
-        `${r.game} randevun yaklaşıyor.`,
-        `Tarih: ${mailDate(r.start_at)}`,
-        `Randevu No: #${r.id}`, '',
-        `Zevron AI: ${BASE_URL}/`
-      ].join('\n'));
-    } catch (e) { console.error('[reminder-mail] gönderilemedi:', e.kind || e.message); }
+    if (mailer.enabled && r.email) {
+      try {
+        await mailer.sendText(r.email, `[Zevron] Randevu hatırlatması: ${r.game}`, [
+          `Merhaba ${r.username},`, '',
+          `${r.game} randevun yaklaşıyor.`,
+          `Tarih: ${mailDate(r.start_at)}`,
+          `Randevu No: #${r.id}`, '',
+          `Zevron AI: ${BASE_URL}/`
+        ].join('\n'));
+      } catch (e) { console.error('[reminder-mail] gönderilemedi:', e.kind || e.message); }
+    }
+    await pushUser(r.user_id, { title: `Randevu hatırlatması: ${r.game}`, body: `Randevun yaklaşıyor. ${mailDate(r.start_at)}`, appointmentId: r.id, url: r.is_pro ? '/pro/' : '/' });
   }
   return rows.length;
 }
@@ -833,6 +853,8 @@ app.post('/api/admin/appointments/:id/reply', (req, res) => {
     `Yanıt: ${reply}`,
     `Tarih: ${mailDate(ap.start_at)}`
   ]);
+  pushUser(ap.user_id, { title: `Randevu yanıtı: ${ap.game}`, body: `${statusText} · ${reply}`, appointmentId: ap.id, url: userAppUrl(ap.user_id) })
+    .catch(e => console.error('[user-push]', e.message));
   res.json(updated);
 });
 // Tüm randevuları sil (onay zorunlu: confirm:true)
@@ -914,6 +936,19 @@ app.post('/api/admin/push-subscription', (req, res) => {
   const sub = req.body.subscription;
   if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) return fail(req, res, 400, 'pushBad');
   db.prepare('INSERT INTO push_subscriptions(endpoint,subscription_json) VALUES(?,?) ON CONFLICT(endpoint) DO UPDATE SET subscription_json=excluded.subscription_json').run(sub.endpoint, JSON.stringify(sub));
+  res.json({ ok: true });
+});
+// Kullanıcı Web Push abonelikleri (randevu onay/ret/hatırlatma bildirimleri)
+app.post('/api/push/subscription', auth, (req, res) => {
+  const sub = req.body.subscription;
+  if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) return fail(req, res, 400, 'pushBad');
+  db.prepare('INSERT INTO user_push_subscriptions(user_id,endpoint,subscription_json) VALUES(?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, subscription_json=excluded.subscription_json')
+    .run(req.user.id, sub.endpoint, JSON.stringify(sub));
+  res.json({ ok: true });
+});
+app.delete('/api/push/subscription', auth, (req, res) => {
+  const endpoint = clean(req.body && req.body.endpoint, 500);
+  if (endpoint) db.prepare('DELETE FROM user_push_subscriptions WHERE user_id=? AND endpoint=?').run(req.user.id, endpoint);
   res.json({ ok: true });
 });
 app.get('/api/push/public-key', (req, res) => res.json({ key: process.env.VAPID_PUBLIC_KEY || null }));

@@ -43,6 +43,7 @@ const I18N = {
     codeSent: 'Kod e-postana gönderildi.', codeResent: 'Yeni kod gönderildi. Eski kodlar geçersiz.',
     verifyNeedCode: 'E-posta doğrulanmadı. Kodun yoksa "Kodu yeniden gönder"e bas.',
     profileTitle: 'Profilin', editProfile: 'Profili düzenle', logout: 'Çıkış', save: 'Kaydet', saved: 'Profil güncellendi.',
+    pushOn: 'Telefon bildirimlerini aç', pushOff: 'Telefon bildirimlerini kapat', pushOnDone: 'Telefon bildirimleri açıldı.', pushOffDone: 'Telefon bildirimleri kapatıldı.', pushDenied: 'Bildirim izni verilmedi. Tarayıcı ayarlarından izin verebilirsin.', pushUnsupported: 'Bu cihaz veya tarayıcı telefon bildirimini desteklemiyor.',
     bookTitle: "Zevron'u oyuna davet et", bookText: 'Oyunu ve platformu seç, hesap bilgini gir, saatini belirt.',
     gamesAria: 'Oyun seçimi', playerName: 'Oyuncu adı / ID', phId: 'Örn. Oyuncu#TR1', phName: 'Kullanıcı adını yaz',
     startAt: 'Tarih ve saat', note: 'Not (isteğe bağlı)', notePh: 'Eklemek istediğin bir şey...',
@@ -98,6 +99,7 @@ const I18N = {
     codeSent: 'The code was sent to your email.', codeResent: 'A new code was sent. Older codes are void.',
     verifyNeedCode: 'Email not verified. If you have no code, press "Resend code".',
     profileTitle: 'Your profile', editProfile: 'Edit profile', logout: 'Sign out', save: 'Save', saved: 'Profile updated.',
+    pushOn: 'Turn on phone notifications', pushOff: 'Turn off phone notifications', pushOnDone: 'Phone notifications are on.', pushOffDone: 'Phone notifications are off.', pushDenied: 'Notification permission was not given. You can allow it in browser settings.', pushUnsupported: 'This device or browser does not support phone notifications.',
     bookTitle: 'Invite Zevron to play', bookText: 'Pick the game and platform, enter your account name and choose a time.',
     gamesAria: 'Game selection', playerName: 'Player name / ID', phId: 'e.g. Player#EUW1', phName: 'Enter your username',
     startAt: 'Date and time', note: 'Note (optional)', notePh: 'Anything you want to add...',
@@ -221,7 +223,7 @@ function applyI18n() {
   document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   $('auth-submit').textContent = t(mode === 'login' ? 'loginBtn' : 'createAccount');
   $('lang').textContent = lang === 'tr' ? 'TR / EN' : 'EN / TR';
-  updateResendLabel(); updateResetLabel();
+  updateResendLabel(); updateResetLabel(); updatePushBtn();
   if (catalogBooted) { fillSelects(); renderFavorites(); renderGameGrid(false); }
   syncPlayerField();
   renderOauthNote();
@@ -413,6 +415,7 @@ function render() {
     if (/^https?:\/\//i.test(user.avatar || '')) { av.src = user.avatar; av.hidden = false; av.onerror = () => { av.hidden = true; }; } else av.hidden = true;
     bootCatalog();
     loadFavorites();
+    initPushButton();
     $('start-at').min = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   }
 }
@@ -455,6 +458,7 @@ async function finishLogin(r) {
   verifying = false; render(); loadData(); connectEvents();
 }
 function logout(message) {
+  pushDetach();
   store.del('zevron_token'); token = null; user = null; verifying = false; closeEvents();
   render();
   if (message) msg('auth-msg', message, 'err');
@@ -683,6 +687,64 @@ async function connectEvents() {
   }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && user) { loadData(); if (!es) connectEvents(); } });
+
+// ---------- Telefon bildirimleri (Web Push: randevu onay/ret/hatırlatma) ----------
+let pushSub = null, pushInit = false;
+function pushSupported() {
+  return !IS_NATIVE && location.protocol.startsWith('http') && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+function updatePushBtn() {
+  const btn = $('push-btn'); if (!btn || btn.hidden) return;
+  btn.textContent = t(pushSub ? 'pushOff' : 'pushOn');
+}
+async function initPushButton() {
+  const btn = $('push-btn'); if (!btn) return;
+  if (!pushSupported()) { btn.hidden = true; return; }
+  try {
+    if (!pushInit) {
+      const r = await fetch(API_BASE + '/api/push/public-key'); const { key } = await r.json();
+      if (!key) { btn.hidden = true; return; } // Sunucuda VAPID anahtarı yoksa düğme görünmez
+      pushInit = true; btn.onclick = togglePush;
+    }
+    const reg = await navigator.serviceWorker.ready;
+    pushSub = await reg.pushManager.getSubscription();
+    btn.hidden = false;
+  } catch { btn.hidden = true; return; }
+  // Abonelik varsa giriş yapan kullanıcıya bağla (tarayıcıda hesap değişmiş olabilir)
+  if (pushSub) api('/push/subscription', { method: 'POST', body: JSON.stringify({ subscription: pushSub }) }).catch(() => {});
+  updatePushBtn();
+}
+async function togglePush() {
+  const btn = $('push-btn'); btn.disabled = true;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (pushSub) {
+      const endpoint = pushSub.endpoint;
+      try { await pushSub.unsubscribe(); } catch {}
+      pushSub = null;
+      await api('/push/subscription', { method: 'DELETE', body: JSON.stringify({ endpoint }) }).catch(() => {});
+      toast(t('pushOffDone'));
+    } else {
+      if ((await Notification.requestPermission()) !== 'granted') { toast(t('pushDenied')); return; }
+      const r = await fetch(API_BASE + '/api/push/public-key'); const { key } = await r.json();
+      if (!key) { toast(t('pushUnsupported')); return; }
+      const raw = atob(key.replace(/-/g, '+').replace(/_/g, '/'));
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
+      await api('/push/subscription', { method: 'POST', body: JSON.stringify({ subscription: sub }) });
+      pushSub = sub; toast(t('pushOnDone'));
+    }
+  } catch (e) { toast(e.message || t('pushUnsupported')); }
+  finally { btn.disabled = false; updatePushBtn(); }
+}
+function pushDetach() {
+  // Çıkışta bu tarayıcının aboneliğini kullanıcıdan ayır (bildirim başka hesaba gitmesin)
+  if (!pushSub) return;
+  const endpoint = pushSub.endpoint;
+  pushSub = null;
+  if (token) fetch(API_BASE + '/api/push/subscription', { method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ endpoint }) }).catch(() => {});
+  updatePushBtn();
+}
 
 // ---------- Başlangıç ----------
 (async function boot() {

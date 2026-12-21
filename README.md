@@ -43,6 +43,13 @@ Kayıtta 6 haneli kod e-postayla gider (10 dk, tek kullanım, 5 yanlışta iptal
 - **Yönetici bildirimi:** Yeni randevu (form veya sohbet) ve kullanıcı iptallerinde `ADMIN_EMAIL` adresine (varsayılan `zevronapp@gmail.com`) e-posta gider; admin uygulaması kapalıyken de haber alınır. E-posta servisi tanımlı değilse bildirim sessizce atlanır, randevu akışı bozulmaz.
 - **Kullanıcı bildirimleri:** Yönetici bir randevuyu yanıtlayınca (onay/ret/özel yanıt) kullanıcıya e-posta gider. Onaylı randevunun başlamasına 1 saat kalınca bir kez hatırlatma e-postası gönderilir. E-posta servisi yoksa bu bildirimler de sessizce atlanır.
 
+## Telefon bildirimleri (Web Push)
+- Kullanıcı, profildeki **"Telefon bildirimlerini aç"** düğmesine basıp tarayıcı iznini verir. Abonelik sunucuya kaydedilir (`user_push_subscriptions`).
+- Randevu onayı/ret/yanıtı ve onaylı randevu hatırlatması (başlamadan 1 saat önce, bir kez) hem e-postayla hem telefon bildirimiyle gider. Bildirime dokununca kullanıcı uygulaması açılır (Pro hesap `/pro/`, klasik hesap `/`).
+- API: `POST /api/push/subscription` (abone ol), `DELETE /api/push/subscription` (çıkışta ayır; gövde: `{endpoint}`), `GET /api/push/public-key`.
+- Sunucuda `VAPID_PUBLIC_KEY` ve `VAPID_PRIVATE_KEY` tanımlı değilse düğme gizlenir ve push sessizce atlanır. Anahtar üretme: `node -e "console.log(require('web-push').generateVAPIDKeys())"`. Render'da bu iki değeri ortam değişkeni olarak ekle (isteğe bağlı `VAPID_SUBJECT`, örn. `mailto:zevronapp@gmail.com`).
+- Web Push Android WebView/APK içinde çalışmaz; Chrome'da PWA olarak çalışır.
+
 ## Google ile giriş (isteğe bağlı)
 Google Cloud Console → OAuth istemcisi (Web). Yetkili yönlendirme adresi: `https://<servis>.onrender.com/api/auth/google/callback`. `GOOGLE_CLIENT_ID/SECRET` tanımla. Uygulamada giriş sistem tarayıcısında açılır (Google gömülü WebView'i engeller) ve `zevronrandevu://oauth` derin bağlantısıyla geri döner.
 
@@ -75,7 +82,7 @@ Bunlar *debug* APK'dır; telefonda "bilinmeyen kaynaklardan yükleme"ye izin ver
 - **Render Free uyur** (~50 sn ilk açılış): arayüz "Sunucu uyanıyor…" bandı gösterir. Ücretsiz bir ping servisiyle (ör. UptimeRobot, `/api/health`) uyanık tutabilirsin.
 - **Disk geçicidir:** SQLite dosyası her yeniden dağıtımda/uykudan sonra **sıfırlanabilir** (kullanıcılar ve randevular silinir). Kalıcılık için ücretli kalıcı disk (`DATA_PERSISTENT=true`) veya harici veritabanı gerekir; bu ücretsiz planda çözülemez.
 - GitHub Actions: ayda 2000 dk (özel depo). Brevo ~300/gün, Gmail ~500/gün.
-- **Web Push** Android WebView'de çalışmaz; APK içinde anlık uyarı **ses + titreşim + 5 sn'lik yoklama** ile gelir. Push, PWA olarak Chrome'da çalışır (VAPID gerekir).
+- **Web Push** Android WebView'de çalışmaz; APK içinde anlık uyarı **ses + titreşim + 5 sn'lik yoklama** ile gelir. Yönetici ve kullanıcı push bildirimleri PWA olarak Chrome'da çalışır (VAPID gerekir).
 - CORS: `CORS_ORIGIN=*` varsayılan; istersen alan adınla sınırla (APK kökenleri otomatik izinlidir).
 
 ## Animasyonlar
