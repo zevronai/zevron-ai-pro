@@ -41,6 +41,7 @@ Kayıtta 6 haneli kod e-postayla gider (10 dk, tek kullanım, 5 yanlışta iptal
 - Gmail SMTP (uygulama şifresi, ~500/gün) yalnızca yerelde veya SMTP'ye izin veren barındırmada çalışır: `SMTP_USER`, `SMTP_PASS` (+ gerekirse `SMTP_FROM`).
 - Günlük limit dolarsa kullanıcıya anlaşılır Türkçe/İngilizce hata gösterilir.
 - **Yönetici bildirimi:** Yeni randevu (form veya sohbet) ve kullanıcı iptallerinde `ADMIN_EMAIL` adresine (varsayılan `zevronapp@gmail.com`) e-posta gider; admin uygulaması kapalıyken de haber alınır. E-posta servisi tanımlı değilse bildirim sessizce atlanır, randevu akışı bozulmaz.
+- **Kullanıcı bildirimleri:** Yönetici bir randevuyu yanıtlayınca (onay/ret/özel yanıt) kullanıcıya e-posta gider. Onaylı randevunun başlamasına 1 saat kalınca bir kez hatırlatma e-postası gönderilir. E-posta servisi yoksa bu bildirimler de sessizce atlanır.
 
 ## Google ile giriş (isteğe bağlı)
 Google Cloud Console → OAuth istemcisi (Web). Yetkili yönlendirme adresi: `https://<servis>.onrender.com/api/auth/google/callback`. `GOOGLE_CLIENT_ID/SECRET` tanımla. Uygulamada giriş sistem tarayıcısında açılır (Google gömülü WebView'i engeller) ve `zevronrandevu://oauth` derin bağlantısıyla geri döner.
@@ -53,6 +54,12 @@ Google Cloud Console → OAuth istemcisi (Web). Yetkili yönlendirme adresi: `ht
   2. `node scripts/import-games.js oyunlar.csv` (CSV başlıkları: `name,category,platform,id_label,needs_id,icon,aliases`).
   3. `data/games.extra*.json|csv` dosyalarını depoya koy; **katalog boşsa** açılışta otomatik yüklenir.
 - Yalnızca ~32 oyunun marka simgesi vardır (Simple Icons); diğerleri harf kutusu gösterir. Simge adresini Admin'den ekleyebilirsin.
+
+## Pro ve klasik hesaplar
+- Hesaplar varsayılan olarak **klasik**tir: oyun arama, 2 saatlik randevu formu, lobi, canlı bildirim, şifre sıfırlama.
+- **Pro** hesap ek özellikler açar: Zevron AI sohbeti, 1/2/3 saat süre, not, kategori/platform filtreleri (`/pro` uygulaması). Klasik uygulamada "Zevron AI Pro sürümüne geç" bağlantısı vardır.
+- Pro açmak: Admin → Kullanıcılar → "Pro aç". Yetki sunucuda kontrol edilir: sohbet (`/api/chat`) Pro olmayan hesaba 403 döner; klasik hesapta süre 2 saat sabitlenir ve not yok sayılır.
+- Admin → Kullanıcılar → "Yedeği indir (JSON)": kullanıcılar (şifre özeti hariç), randevular ve mesajlar.
 
 ## Randevu kuralları
 Geçmiş zaman engellenir; süre 1/2/3 saat; çakışma uyarısı; kullanıcı yalnızca **bekleyen** randevuyu iptal eder; bitiş saati geçen bekleyenler otomatik **Süresi geçti**; yaklaşanlar önce listelenir. Admin tek randevuyu veya tümünü silebilir (onaylı).
@@ -81,3 +88,5 @@ Tüm animasyonlar saf CSS (`user/pro/style.css`, `user/free/style.css`, `admin/s
 4. `/admin` → sunucu adresi + `ADMIN_KEY` → kart ses/titreşimle düşer → "Onayla" → kullanıcı sayfasında yenilemeden durum + mesaj görünür.
 5. Sohbete "Yarın akşam CS2 atalım mı? 21.30" yaz → randevu oluşur.
 6. Kullanıcıda "İptal et", admin'de "Sil" / "Tüm randevuları sil" dene.
+7. `/admin` → Kullanıcılar → bir kullanıcıda "Pro aç" → `/pro` sohbeti artık çalışır; klasik hesapta sohbet 403 döner.
+8. `/admin` → Kullanıcılar → "Yedeği indir (JSON)" dosyasını indir.

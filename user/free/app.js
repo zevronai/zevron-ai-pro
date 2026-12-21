@@ -43,6 +43,7 @@ const I18N = {
     codeSent: 'Kod e-postana gönderildi.', codeResent: 'Yeni kod gönderildi. Eski kodlar geçersiz.',
     verifyNeedCode: 'E-posta doğrulanmadı. Kodun yoksa "Kodu yeniden gönder"e bas.',
     profileTitle: 'Profilin', editProfile: 'Profili düzenle', logout: 'Çıkış', save: 'Kaydet', saved: 'Profil güncellendi.',
+    upgradePro: 'Zevron AI Pro sürümüne geç (sohbet, süre, not, filtreler)',
     bookTitle: "Zevron'u oyuna davet et", bookText: 'Oyunu ve platformu seç, hesap bilgini gir, saatini belirt.',
     gamesAria: 'Oyun seçimi', playerName: 'Oyuncu adı / ID', phId: 'Örn. Oyuncu#TR1', phName: 'Kullanıcı adını yaz',
     startAt: 'Tarih ve saat', note: 'Not (isteğe bağlı)', notePh: 'Eklemek istediğin bir şey...',
@@ -96,6 +97,7 @@ const I18N = {
     codeSent: 'The code was sent to your email.', codeResent: 'A new code was sent. Older codes are void.',
     verifyNeedCode: 'Email not verified. If you have no code, press "Resend code".',
     profileTitle: 'Your profile', editProfile: 'Edit profile', logout: 'Sign out', save: 'Save', saved: 'Profile updated.',
+    upgradePro: 'Switch to Zevron AI Pro (chat, duration, note, filters)',
     bookTitle: 'Invite Zevron to play', bookText: 'Pick the game and platform, enter your account name and choose a time.',
     gamesAria: 'Game selection', playerName: 'Player name / ID', phId: 'e.g. Player#EUW1', phName: 'Enter your username',
     startAt: 'Date and time', note: 'Note (optional)', notePh: 'Anything you want to add...',
@@ -422,6 +424,7 @@ $('resend-code').onclick = async () => {
 };
 $('verify-back').onclick = () => { verifying = false; render(); };
 $('logout').onclick = () => logout();
+$('go-pro').onclick = () => { location.href = (API_BASE || location.origin) + '/pro/'; }; // Pro sürümüne geç
 
 // ---------- Şifre sıfırlama ----------
 $('forgot-btn').onclick = () => {

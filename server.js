@@ -91,7 +91,9 @@ const MSG = {
   bookWelcome: ['Davetin alındı. Zevron yanıt verdiğinde burada göreceksin.', 'Your invite was received. You will see Zevron\'s reply here.'],
   chatAskGame: ['Mesajını aldım. Bir oyun adı ve mümkünse gün/saat aralığı yazarsan randevu isteğini oluşturabilirim.', 'Got your message. Tell me a game name and, if possible, a day/time and I will create the appointment request.'],
   chatConflict: ['İstek kaydedildi. Bu zaman aralığında başka bir randevu bulunduğu için yönetici çakışmayı inceleyecek.', 'Request saved. Another appointment overlaps this time, so the admin will review the conflict.'],
-  chatPending: ['Randevu isteğin beklemeye alındı. Zevron yanıt verdiğinde burada canlı göreceksin.', 'Your appointment request is pending. You will see Zevron\'s reply here live.']
+  chatPending: ['Randevu isteğin beklemeye alındı. Zevron yanıt verdiğinde burada canlı göreceksin.', 'Your appointment request is pending. You will see Zevron\'s reply here live.'],
+  proOnly: ['Bu özellik Zevron AI Pro içindir. Pro için yöneticiden hesabını açtırabilirsin.', 'This feature is for Zevron AI Pro. Ask the admin to enable Pro for your account.'],
+  userNotFound: ['Kullanıcı bulunamadı.', 'User not found.']
 };
 const langOf = req => (String(req.get('x-lang') || '').toLowerCase().startsWith('en') ? 1 : 0);
 const msgOf = (req, key) => (MSG[key] || MSG.serverError)[langOf(req)];
@@ -109,12 +111,14 @@ CREATE TABLE IF NOT EXISTS users (
  avatar TEXT DEFAULT '', provider TEXT DEFAULT 'local', provider_id TEXT,
  email_verified INTEGER NOT NULL DEFAULT 0,
  token_version INTEGER NOT NULL DEFAULT 0,
+ is_pro INTEGER NOT NULL DEFAULT 0,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS appointments (
  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id),
  game TEXT NOT NULL, requested_text TEXT NOT NULL, start_at TEXT, end_at TEXT,
  status TEXT NOT NULL DEFAULT 'pending', admin_reply TEXT DEFAULT '',
+ reminder_sent INTEGER NOT NULL DEFAULT 0,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS messages (
@@ -151,6 +155,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_ci ON users(lower(username)
 try { db.prepare('ALTER TABLE appointments ADD COLUMN game_slug TEXT').run(); } catch {}
 try { db.prepare('ALTER TABLE appointments ADD COLUMN duration_min INTEGER NOT NULL DEFAULT 120').run(); } catch {}
 try { db.prepare('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0').run(); } catch {}
+try { db.prepare('ALTER TABLE users ADD COLUMN is_pro INTEGER NOT NULL DEFAULT 0').run(); } catch {}
+try { db.prepare('ALTER TABLE appointments ADD COLUMN reminder_sent INTEGER NOT NULL DEFAULT 0').run(); } catch {}
 db.pragma('busy_timeout = 5000');
 catalog.initCatalog(db);
 const catalogLoad = catalog.autoLoad(db); // tablo boşsa seed + data/games.extra* yüklenir (sistem verisi)
@@ -210,7 +216,7 @@ function emit(event, data) {
 
 // ---------- Yardımcılar ----------
 const clean = (v, max = 500) => String(v ?? '').trim().slice(0, max);
-const publicUser = u => ({ id: u.id, username: u.username, email: u.email, discord_id: u.discord_id || '', avatar: u.avatar || '' });
+const publicUser = u => ({ id: u.id, username: u.username, email: u.email, discord_id: u.discord_id || '', avatar: u.avatar || '', pro: !!u.is_pro });
 // tv: kullanıcının token_version değeri; şifre sıfırlanınca artar ve eski token'lar geçersiz olur
 const tokenFor = user => jwt.sign({ id: user.id, role: 'user', tv: Number(user.token_version) || 0 }, JWT_SECRET, { expiresIn: '30d' });
 const makeUserToken = user => ({ token: tokenFor(user), user: publicUser(user) });
@@ -224,7 +230,7 @@ function auth(req, res, next) {
     const raw = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const decoded = jwt.verify(raw, JWT_SECRET);
     if (decoded.role !== 'user') throw new Error('role');
-    req.user = db.prepare('SELECT id, username, email, discord_id, avatar, email_verified, token_version FROM users WHERE id=?').get(decoded.id);
+    req.user = db.prepare('SELECT id, username, email, discord_id, avatar, email_verified, token_version, is_pro FROM users WHERE id=?').get(decoded.id);
     if (!req.user || req.user.email_verified !== 1) throw new Error('user');
     if ((Number(decoded.tv) || 0) !== (Number(req.user.token_version) || 0)) throw new Error('token'); // şifre sıfırlanmış
     next();
@@ -584,6 +590,14 @@ function notifyAdmin(subject, lines) {
   const text = [...lines, '', `Yönetici uygulaması: ${BASE_URL}/admin/`].join('\n');
   mailer.sendText(ADMIN_EMAIL, `[Zevron] ${subject}`, text).catch(e => console.error('[admin-mail] gönderilemedi:', e.kind || e.message));
 }
+// Kullanıcıya e-posta bildirimi (randevu yanıtı vb.); hata olsa da akış bozulmaz
+function notifyUser(userId, subject, lines) {
+  if (!mailer.enabled) return;
+  const u = db.prepare('SELECT email, username FROM users WHERE id=?').get(userId);
+  if (!u || !u.email) return;
+  const text = [...lines, '', `Zevron AI: ${BASE_URL}/`].join('\n');
+  mailer.sendText(u.email, `[Zevron] ${subject}`, text).catch(e => console.error('[user-mail] gönderilemedi:', e.kind || e.message));
+}
 async function pushAdmins(payload) {
   if (!pushEnabled) return;
   for (const s of db.prepare('SELECT * FROM push_subscriptions').all()) {
@@ -606,14 +620,40 @@ function expireOld() {
   return rows.length;
 }
 
+// Yaklaşan onaylı randevu için kullanıcıya bir kez hatırlatma e-postası gönder
+async function sendReminders() {
+  if (!mailer.enabled) return 0; // e-posta servisi açılınca kalanlar yakalanır
+  const now = new Date(), until = new Date(now.getTime() + 60 * 60_000);
+  const rows = db.prepare(`SELECT a.id, a.game, a.start_at, a.duration_min, u.email, u.username
+    FROM appointments a JOIN users u ON u.id=a.user_id
+    WHERE a.status='approved' AND a.reminder_sent=0 AND a.start_at IS NOT NULL
+      AND datetime(a.start_at) >= datetime(?) AND datetime(a.start_at) <= datetime(?)`).all(now.toISOString(), until.toISOString());
+  for (const r of rows) {
+    db.prepare('UPDATE appointments SET reminder_sent=1 WHERE id=?').run(r.id); // tekrar göndermeyi engelle
+    try {
+      await mailer.sendText(r.email, `[Zevron] Randevu hatırlatması: ${r.game}`, [
+        `Merhaba ${r.username},`, '',
+        `${r.game} randevun yaklaşıyor.`,
+        `Tarih: ${mailDate(r.start_at)}`,
+        `Randevu No: #${r.id}`, '',
+        `Zevron AI: ${BASE_URL}/`
+      ].join('\n'));
+    } catch (e) { console.error('[reminder-mail] gönderilemedi:', e.kind || e.message); }
+  }
+  return rows.length;
+}
+
 app.post('/api/appointments/book', auth, async (req, res) => {
   const rawGame = clean(req.body.game_slug || req.body.game, 80), playerId = clean(req.body.player_id, 80), note = clean(req.body.note, 300);
   const found = rawGame ? gameBySlugOrName(rawGame) : null;
   const g = found ? catalog.getGame(db, found.slug) : null;
   if (!g) return fail(req, res, 400, 'gameNotFound');
   if (!playerId) return fail(req, res, 400, g.needsId ? 'needId' : 'needPlayer');
-  const hours = Number(req.body.duration_hours ?? req.body.duration ?? 2);
-  if (![1, 2, 3].includes(hours)) return fail(req, res, 400, 'badDuration');
+  const requestedHours = Number(req.body.duration_hours ?? req.body.duration ?? 2);
+  if (![1, 2, 3].includes(requestedHours)) return fail(req, res, 400, 'badDuration');
+  // Süre (1/2/3 saat) ve not Pro özelliğidir: klasik hesapta 2 saat sabit kalır, not yok sayılır
+  const hours = req.user.is_pro ? requestedHours : 2;
+  const noteText = req.user.is_pro ? note : '';
   const startRaw = clean(req.body.start_at, 40);
   if (!startRaw) return fail(req, res, 400, 'needDate');
   const start_at = validIso(startRaw);
@@ -623,7 +663,7 @@ app.post('/api/appointments/book', auth, async (req, res) => {
   const end_at = new Date(new Date(start_at).getTime() + hours * 3_600_000).toISOString();
   const conflict = overlap(start_at, end_at);
   const info = db.prepare('INSERT INTO appointments(user_id,game,game_slug,duration_min,requested_text,start_at,end_at,status) VALUES(?,?,?,?,?,?,?,?)')
-    .run(req.user.id, g.name, g.slug, hours * 60, `${g.name} · ${playerId}${note ? ' · ' + note : ''}`, start_at, end_at, 'pending');
+    .run(req.user.id, g.name, g.slug, hours * 60, `${g.name} · ${playerId}${noteText ? ' · ' + noteText : ''}`, start_at, end_at, 'pending');
   const appointment = apptById(info.lastInsertRowid);
   addMessage(req.user.id, appointment.id, 'zevron', msgOf(req, 'bookWelcome'));
   notifyAdmin(`Yeni oyun daveti: ${g.name}`, [
@@ -640,6 +680,7 @@ app.post('/api/appointments/book', auth, async (req, res) => {
 });
 
 app.post('/api/chat', auth, async (req, res) => {
+  if (!req.user.is_pro) return fail(req, res, 403, 'proOnly'); // sohbet Pro özelliği
   const message = clean(req.body.message, 1000);
   if (message.length < 2) return fail(req, res, 400, 'msgShort');
   const tz = Math.max(-840, Math.min(840, Number.isFinite(Number(req.body.tz_offset)) ? Math.round(Number(req.body.tz_offset)) : 0));
@@ -752,6 +793,14 @@ app.post('/api/admin/appointments/:id/reply', (req, res) => {
   const updated = apptById(id);
   emit('appointment_update', updated);
   emit('message', { id: info.lastInsertRowid, user_id: ap.user_id, appointment_id: id, sender: 'zevron', body: reply });
+  const statusText = { approved: 'Onaylandı', rejected: 'Reddedildi', pending: 'Yanıtlandı' }[status] || 'Yanıtlandı';
+  notifyUser(ap.user_id, `Randevu yanıtı: ${ap.game}`, [
+    `Randevu No: #${ap.id}`,
+    `Oyun: ${ap.game}`,
+    `Durum: ${statusText}`,
+    `Yanıt: ${reply}`,
+    `Tarih: ${mailDate(ap.start_at)}`
+  ]);
   res.json(updated);
 });
 // Tüm randevuları sil (onay zorunlu: confirm:true)
@@ -773,6 +822,31 @@ app.delete('/api/admin/appointments/:id', (req, res) => {
   })();
   emit('appointment_removed', { user_id: ap.user_id, id: ap.id });
   res.json({ ok: true });
+});
+
+// Kullanıcılar: Pro aç/kapat
+app.get('/api/admin/users', (req, res) => {
+  const all = db.prepare(`SELECT id, username, email, provider, is_pro, ${TS('created_at')} AS created_at FROM users WHERE email_verified=1 ORDER BY is_pro DESC, id DESC LIMIT 1000`).all();
+  const q = clean(req.query.q, 80).toLocaleLowerCase('tr');
+  res.json(q ? all.filter(u => u.username.toLocaleLowerCase('tr').includes(q) || u.email.toLowerCase().includes(q)) : all);
+});
+app.patch('/api/admin/users/:id/pro', (req, res) => {
+  const id = Number(req.params.id);
+  if (!db.prepare('SELECT id FROM users WHERE id=?').get(id)) return fail(req, res, 404, 'userNotFound');
+  const pro = req.body && req.body.pro === true ? 1 : 0;
+  db.prepare('UPDATE users SET is_pro=? WHERE id=?').run(pro, id);
+  res.json({ id, pro: !!pro });
+});
+// Yedek: kullanıcılar (şifre özetleri hariç), randevular ve mesajlar (JSON indirme)
+app.get('/api/admin/backup', (req, res) => {
+  const now = new Date();
+  res.set('Content-Disposition', `attachment; filename="zevron-yedek-${now.toISOString().slice(0, 10)}.json"`);
+  res.json({
+    exported_at: now.toISOString(),
+    users: db.prepare(`SELECT id, username, email, discord_id, avatar, provider, email_verified, is_pro, ${TS('created_at')} AS created_at FROM users ORDER BY id`).all(),
+    appointments: db.prepare(`SELECT ${APPT_SELECT} FROM appointments a ORDER BY a.id`).all(),
+    messages: db.prepare(`SELECT id, user_id, appointment_id, sender, body, ${TS('created_at')} AS created_at FROM messages ORDER BY id`).all()
+  });
 });
 
 // Katalog yönetimi
@@ -826,6 +900,10 @@ app.use((err, req, res, next) => {
 
 setInterval(() => { try { expireOld(); } catch (e) { console.error('[expire]', e.message); } }, 60_000).unref();
 try { expireOld(); } catch {}
+// Randevu hatırlatmaları: açılıştan kısa süre sonra ve her dakika kontrol et
+const reminderTick = () => sendReminders().catch(e => console.error('[reminder]', e.message));
+setTimeout(reminderTick, 12_000).unref();
+setInterval(reminderTick, 60_000).unref();
 
 // Doğrulanmayan eski hesapları ve süresi geçen kodları temizle (veri tabanı şişmesin)
 setInterval(() => {

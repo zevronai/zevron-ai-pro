@@ -37,6 +37,7 @@
     <div class="tabs" role="tablist">
       <button id="tab-appts" class="tab active" type="button" role="tab" aria-selected="true">Randevular <span id="count" class="badge" hidden></span></button>
       <button id="tab-games" class="tab" type="button" role="tab" aria-selected="false">Katalog</button>
+      <button id="tab-users" class="tab" type="button" role="tab" aria-selected="false">Kullanıcılar</button>
     </div>
     <p id="dash-msg" class="err" role="alert"></p>
 
@@ -78,6 +79,17 @@
         <div class="row"><button id="imp-go" type="button">İçe aktar</button><button id="seed-go" type="button" class="secondary">Hazır katalogu yükle</button></div>
         <p id="imp-msg" role="status"></p>
       </div>
+    </div>
+
+    <div id="view-users" hidden>
+      <div class="top"><h1>Kullanıcılar</h1>
+        <button id="backup-btn" type="button" class="secondary">Yedeği indir (JSON)</button>
+      </div>
+      <div class="filters one">
+        <input id="u-q" type="search" placeholder="Kullanıcı ara… (ad veya e-posta)" maxlength="80" aria-label="Kullanıcı ara" autocomplete="off">
+      </div>
+      <p id="users-msg" class="err" role="alert"></p>
+      <div id="user-list"></div>
     </div>
   </section>
 </main>

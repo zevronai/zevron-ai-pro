@@ -210,14 +210,15 @@ if (!IS_NATIVE && 'serviceWorker' in navigator && location.protocol.startsWith('
 //  Sekmeler ve katalog yönetimi
 // =====================================================================
 function showTab(name) {
-  const games = name === 'games';
-  $('view-appts').hidden = games; $('view-games').hidden = !games;
-  $('tab-appts').classList.toggle('active', !games); $('tab-games').classList.toggle('active', games);
-  $('tab-appts').setAttribute('aria-selected', !games); $('tab-games').setAttribute('aria-selected', games);
-  if (games) initGames();
+  const views = { appts: 'view-appts', games: 'view-games', users: 'view-users' };
+  for (const k in views) $(views[k]).hidden = k !== name;
+  for (const k in views) { const tab = $('tab-' + k); const on = k === name; tab.classList.toggle('active', on); tab.setAttribute('aria-selected', on); }
+  if (name === 'games') initGames();
+  if (name === 'users') loadUsers();
 }
 $('tab-appts').onclick = () => showTab('appts');
 $('tab-games').onclick = () => showTab('games');
+$('tab-users').onclick = () => showTab('users');
 
 const G = { q: '', category: '', page: 0, pages: 1, items: [], cats: [], editing: null, seq: 0, ready: false };
 async function initGames() {
@@ -305,4 +306,40 @@ $('seed-go').onclick = async () => {
   const b = $('seed-go'); b.disabled = true; impMsg('Katalog yükleniyor…', false);
   try { const r = await call('/api/admin/games/seed', { method: 'POST', body: '{}' }); impMsg(`Eklendi: ${r.inserted} · güncellendi: ${r.updated}`, false); G.ready = false; await initGames(); }
   catch (e) { impMsg(e.message, true); } finally { b.disabled = false; }
+};
+
+// =====================================================================
+//  Kullanıcılar (Pro aç/kapat) ve yedek indirme
+// =====================================================================
+const U = { q: '', timer: null };
+async function loadUsers() {
+  try {
+    const qs = U.q ? '?q=' + encodeURIComponent(U.q) : '';
+    const items = await call('/api/admin/users' + qs);
+    $('users-msg').textContent = '';
+    $('user-list').innerHTML = items.length ? items.map(u => `
+      <div class="grow" data-id="${u.id}">
+        <div><b>${esc(u.username)}</b> ${u.is_pro ? '<span class="status approved">PRO</span>' : '<span class="status">Klasik</span>'}<small>${esc(u.email)} · ${u.provider === 'google' ? 'Google' : 'E-posta'} · ${new Date(u.created_at).toLocaleDateString('tr-TR')}</small></div>
+        <div class="gbtn"><button class="${u.is_pro ? 'secondary' : ''}" data-uact="pro" data-pro="${u.is_pro ? '0' : '1'}">${u.is_pro ? "Pro'yu kapat" : 'Pro aç'}</button></div>
+      </div>`).join('') : '<div class="empty">Doğrulanmış kullanıcı yok.</div>';
+  } catch (e) { $('users-msg').textContent = e.message; }
+}
+$('u-q').addEventListener('input', e => { clearTimeout(U.timer); U.timer = setTimeout(() => { U.q = e.target.value.trim(); loadUsers(); }, 250); });
+$('user-list').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-uact]'); if (!b) return;
+  const row = b.closest('.grow'), id = Number(row.dataset.id), pro = b.dataset.pro === '1';
+  b.disabled = true;
+  try { await call(`/api/admin/users/${id}/pro`, { method: 'PATCH', body: JSON.stringify({ pro }) }); await loadUsers(); }
+  catch (err) { alert(err.message); b.disabled = false; }
+});
+$('backup-btn').onclick = async () => {
+  const b = $('backup-btn'); b.disabled = true;
+  try {
+    const r = await fetch(url('/api/admin/backup'), { headers: { 'X-Admin-Key': key } });
+    if (!r.ok) { let j = {}; try { j = await r.json(); } catch {} throw new Error(j.error || 'Yedek indirilemedi.'); }
+    const blob = await r.blob(), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `zevron-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { alert(e.message); } finally { b.disabled = false; }
 };

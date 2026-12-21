@@ -60,6 +60,7 @@ const I18N = {
     timeUnset: 'Saat netleştirilmedi', zevronReply: 'Zevron:',
     chatTitle: 'Zevron AI sohbeti',
     chatHint: 'Örn. “21.30 discorddayım, Valorant gireriz” veya “Yarın akşam CS2 oynayalım”.',
+    proNeed: 'Sohbet Pro hesabı ister. Klasik hesabınla üstteki formu kullanabilirsin; Pro için yöneticiye başvur.',
     chatPh: 'Oyun planını buraya yaz...', chatSend: 'Mesajı gönder', you: 'Sen', zevronAi: 'Zevron AI',
     toastReply: 'Zevron yanıtladı: {t}',
     netErr: 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol et; sunucu uyanıyorsa birkaç saniye sonra tekrar dene.',
@@ -113,6 +114,7 @@ const I18N = {
     timeUnset: 'Time not set', zevronReply: 'Zevron:',
     chatTitle: 'Zevron AI chat',
     chatHint: 'The built-in parser understands Turkish phrases best, e.g. “21.30 discorddayım, Valorant gireriz”. For exact bookings use the form above.',
+    proNeed: 'Chat needs a Pro account. You can use the form above with your classic account; ask the admin for Pro.',
     chatPh: 'Write your game plan here...', chatSend: 'Send message', you: 'You', zevronAi: 'Zevron AI',
     toastReply: 'Zevron replied: {t}',
     netErr: 'Could not reach the server. Check your connection; if the server is waking up, try again in a few seconds.',
@@ -221,6 +223,8 @@ function applyI18n() {
   syncPlayerField();
   renderOauthNote();
   renderStorageNote();
+  $('pro-note').textContent = t('proNeed');
+  $('pro-note').hidden = !user || !!user.pro;
   if (user) loadData();
 }
 function applyTheme() {
@@ -343,7 +347,8 @@ function render() {
   $('reset-wrap').hidden = !resetting || !!user;
   $('app').hidden = !user;
   if (user) {
-    $('who').textContent = user.username + ' · ' + user.email;
+    $('who').textContent = user.username + ' · ' + user.email + (user.pro ? ' · PRO' : '');
+    $('pro-note').hidden = !!user.pro;
     const av = $('avatar-img');
     if (/^https?:\/\//i.test(user.avatar || '')) { av.src = user.avatar; av.hidden = false; av.onerror = () => { av.hidden = true; }; } else av.hidden = true;
     bootCatalog();
