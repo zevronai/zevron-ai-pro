@@ -160,6 +160,12 @@
         <label><span data-i18n="startAt"></span>
           <input id="start-at" type="datetime-local" required>
         </label>
+        <div id="slots" class="slots" hidden>
+          <p class="slot-title" data-i18n="busySlots"></p>
+          <div id="busy-slots" class="slot-list"></div>
+          <p class="slot-title" data-i18n="freeSlots"></p>
+          <div id="free-slots" class="slot-list"></div>
+        </div>
         <label><span data-i18n="duration"></span>
           <select id="duration"><option value="1" data-i18n="dur1"></option><option value="2" selected data-i18n="dur2"></option><option value="3" data-i18n="dur3"></option></select>
         </label>

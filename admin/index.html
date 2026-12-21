@@ -90,6 +90,12 @@
           <input id="restore-file" type="file" accept=".json,application/json" hidden>
         </div>
       </div>
+      <div class="panel">
+        <h2>Pro talepleri</h2>
+        <p class="muted">Kullanıcı ödemeyi yaptıktan sonra talep gönderir. Talebi ve ödeme notunu görünce "Pro'yu aç"a bas.</p>
+        <p id="pro-req-msg" class="err" role="alert"></p>
+        <div id="pro-req-list"></div>
+      </div>
       <div class="filters one">
         <input id="u-q" type="search" placeholder="Kullanıcı ara… (ad veya e-posta)" maxlength="80" aria-label="Kullanıcı ara" autocomplete="off">
       </div>
@@ -107,6 +113,15 @@
         <p id="tg-help" class="muted" hidden>Telegram'da botu aç ve aşağıdaki kodu tek başına mesaj olarak yaz. Kod 10 dakika geçerlidir ve bir kez kullanılır.</p>
         <p id="tg-code" hidden><code id="tg-code-val"></code></p>
         <p id="tg-msg" role="status"></p>
+      </div>
+      <div class="panel">
+        <h2>Pro ödeme bilgisi</h2>
+        <p>Kullanıcı Pro talep formunda bu metni görür. Ödeme yöntemini yaz (ör. IBAN, tutar, açıklama).</p>
+        <label>Ödeme bilgisi
+          <textarea id="pro-pay-info" maxlength="1000" rows="3" placeholder="Örn. IBAN: TR00 ... · Tutar: 100 TL · Açıklama: kullanıcı adı"></textarea>
+        </label>
+        <div class="row"><button id="pro-pay-save" type="button">Kaydet</button></div>
+        <p id="pro-pay-msg" role="status"></p>
       </div>
       <div class="panel">
         <h2>Otomatik yedek</h2>

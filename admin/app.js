@@ -214,7 +214,7 @@ function showTab(name) {
   for (const k in views) $(views[k]).hidden = k !== name;
   for (const k in views) { const tab = $('tab-' + k); const on = k === name; tab.classList.toggle('active', on); tab.setAttribute('aria-selected', on); }
   if (name === 'games') initGames();
-  if (name === 'users') loadUsers();
+  if (name === 'users') { loadUsers(); loadProRequests(); }
   if (name === 'settings') { hideCode(); loadSettings(); } else stopTgPoll();
 }
 $('tab-appts').onclick = () => showTab('appts');
@@ -334,6 +334,30 @@ $('user-list').addEventListener('click', async e => {
   try { await call(`/api/admin/users/${id}/pro`, { method: 'PATCH', body: JSON.stringify({ pro }) }); await loadUsers(); }
   catch (err) { alert(err.message); b.disabled = false; }
 });
+// Pro talepleri: ödeme notuyla gelen talepleri listele, "Pro'yu aç" ile onayla veya reddet.
+async function loadProRequests() {
+  try {
+    const items = await call('/api/admin/pro-requests');
+    $('pro-req-msg').textContent = '';
+    const ST = { pending: ['Bekliyor', 'status'], approved: ['Onaylandı', 'status approved'], rejected: ['Reddedildi', 'status rejected'] };
+    $('pro-req-list').innerHTML = items.length ? items.map(r => `
+      <div class="grow" data-id="${r.id}">
+        <div><b>${esc(r.username)}</b> <span class="${ST[r.status]?.[1] || 'status'}">${ST[r.status]?.[0] || esc(r.status)}</span>
+          <small>${esc(r.email)} · ${new Date(r.created_at).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}</small>
+          ${r.note ? `<small style="white-space:pre-wrap">Ödeme notu: ${esc(r.note)}</small>` : ''}
+        </div>
+        ${r.status === 'pending' ? `<div class="gbtn"><button type="button" data-pact="approve">Pro'yu aç</button><button type="button" class="danger" data-pact="reject">Reddet</button></div>` : ''}
+      </div>`).join('') : '<div class="empty">Pro talebi yok.</div>';
+  } catch (e) { $('pro-req-msg').textContent = e.message; }
+}
+$('pro-req-list').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-pact]'); if (!b) return;
+  const row = b.closest('.grow'), id = Number(row.dataset.id), act = b.dataset.pact;
+  if (act === 'reject' && !confirm('Bu Pro talebi reddedilsin mi?')) return;
+  b.disabled = true;
+  try { await call(`/api/admin/pro-requests/${id}/${act}`, { method: 'POST', body: '{}' }); await loadProRequests(); await loadUsers(); }
+  catch (err) { alert(err.message); b.disabled = false; }
+});
 $('backup-btn').onclick = async () => {
   const b = $('backup-btn'); b.disabled = true;
   try {
@@ -381,7 +405,15 @@ async function loadSettings(known) {
   $('bk-status').textContent = s.lastBackupAt
     ? `Son yedek: ${new Date(s.lastBackupAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' })}`
     : 'Henüz otomatik yedek alınmadı.';
+  if (document.activeElement !== $('pro-pay-info')) $('pro-pay-info').value = s.proPaymentInfo || '';
 }
+$('pro-pay-save').onclick = async () => {
+  const b = $('pro-pay-save'); b.disabled = true; $('pro-pay-msg').textContent = '';
+  try {
+    await call('/api/admin/settings/pro-payment', { method: 'POST', body: JSON.stringify({ info: $('pro-pay-info').value }) });
+    $('pro-pay-msg').textContent = 'Ödeme bilgisi kaydedildi.';
+  } catch (e) { $('pro-pay-msg').textContent = e.message; } finally { b.disabled = false; }
+};
 $('tg-link').onclick = async () => {
   stopTgPoll(); hideCode();
   const b = $('tg-link'); b.disabled = true;

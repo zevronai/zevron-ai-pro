@@ -83,6 +83,13 @@ select{width:100%;background:var(--bg);border:1px solid var(--line);border-radiu
 .game-grid{max-height:360px;overflow-y:auto;padding:2px}
 .more{width:100%;margin-top:8px}
 .status.cancelled,.status.expired{background:#8a93a622;color:var(--muted)}
+.slots{display:grid;gap:6px}
+.slot-title{color:var(--muted);font-size:13px;margin:4px 0 0}
+.slot-list{display:flex;flex-wrap:wrap;gap:6px}
+.slot{border:1px solid var(--line);border-radius:9px;padding:6px 10px;font-size:13px;background:var(--bg)}
+.slot.busy{border-color:#ff858555;color:var(--bad)}
+.slot.free{border-color:var(--accent2);color:var(--accent2)}
+.slot.free:hover{background:#46d9c21f}
 .appointment .row{margin-top:8px}
 .appointment .cancel{padding:6px 11px;font-size:13px}
 

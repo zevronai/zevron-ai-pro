@@ -138,6 +138,21 @@
       <p id="profile-msg" class="notice" role="alert"></p>
     </section>
 
+    <section id="pro-panel" class="panel" hidden>
+      <h2 data-i18n="proReqTitle"></h2>
+      <p class="muted" data-i18n="proReqText"></p>
+      <p id="pro-pay" class="pro-pay" hidden></p>
+      <p id="pro-status" class="notice" role="status"></p>
+      <form id="pro-form" hidden>
+        <label><span data-i18n="proReqNote"></span>
+          <textarea id="pro-note" maxlength="500" rows="3" data-i18n-ph="proReqNotePh"></textarea>
+        </label>
+        <button class="primary" type="submit" id="pro-send" data-i18n="proReqSend"></button>
+      </form>
+      <p id="pro-msg" class="notice" role="alert"></p>
+      <button id="pro-go" class="ghost" type="button" hidden data-i18n="proReqGo"></button>
+    </section>
+
     <section class="panel">
       <h2 data-i18n="bookTitle"></h2>
       <p class="muted" data-i18n="bookText"></p>
@@ -155,6 +170,12 @@
         <label><span data-i18n="startAt"></span>
           <input id="start-at" type="datetime-local" required>
         </label>
+        <div id="slots" class="slots" hidden>
+          <p class="slot-title" data-i18n="busySlots"></p>
+          <div id="busy-slots" class="slot-list"></div>
+          <p class="slot-title" data-i18n="freeSlots"></p>
+          <div id="free-slots" class="slot-list"></div>
+        </div>
         <button class="primary" type="submit" id="book-submit" data-i18n="sendInvite"></button>
       </form>
       <p id="booking-msg" class="notice" role="alert"></p>

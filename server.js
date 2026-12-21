@@ -100,7 +100,11 @@ const MSG = {
   telegramApi: ['Telegram sunucusuna ulaşılamadı. Sonra tekrar dene.', 'Could not reach the Telegram server. Try again later.'],
   telegramLinked: ['Telegram zaten bağlı. Önce bağlantıyı kaldır.', 'Telegram is already linked. Unlink it first.'],
   telegramEnv: ['Telegram sohbeti TELEGRAM_CHAT_ID ortam değişkeniyle sabitlendi.', 'The Telegram chat is fixed by the TELEGRAM_CHAT_ID environment variable.'],
-  restoreBad: ['Yedek dosyası geçersiz veya bozuk.', 'Backup file is invalid or corrupted.']
+  restoreBad: ['Yedek dosyası geçersiz veya bozuk.', 'Backup file is invalid or corrupted.'],
+  proAlready: ['Hesabın zaten Pro.', 'Your account is already Pro.'],
+  proReqPending: ['Zaten bekleyen bir Pro talebin var.', 'You already have a pending Pro request.'],
+  proReqNotFound: ['Pro talebi bulunamadı.', 'Pro request not found.'],
+  proReqClosed: ['Bu talep zaten yanıtlanmış.', 'This request is already answered.']
 };
 const langOf = req => (String(req.get('x-lang') || '').toLowerCase().startsWith('en') ? 1 : 0);
 const msgOf = (req, key) => (MSG[key] || MSG.serverError)[langOf(req)];
@@ -172,6 +176,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_ci ON users(lower(username)
 CREATE TABLE IF NOT EXISTS settings (
  key TEXT PRIMARY KEY, value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pro_requests (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending',
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_pro_req_user ON pro_requests(user_id, status);
 `);
 try { db.prepare('ALTER TABLE appointments ADD COLUMN game_slug TEXT').run(); } catch {}
 try { db.prepare('ALTER TABLE appointments ADD COLUMN duration_min INTEGER NOT NULL DEFAULT 120').run(); } catch {}
@@ -763,6 +773,14 @@ app.get('/api/appointments', auth, (req, res) => {
     ORDER BY CASE WHEN ${upcoming} THEN 0 WHEN a.status='pending' AND a.start_at IS NULL THEN 1 ELSE 2 END,
              CASE WHEN ${upcoming} THEN a.start_at END ASC, a.id DESC LIMIT 100`).all(req.user.id, now, now));
 });
+// Dolu saatler: formda göstermek ve boş saat önermek için (kullanıcı bilgisi dönmez)
+app.get('/api/appointments/slots', auth, (req, res) => {
+  expireOld();
+  const rows = db.prepare(`SELECT start_at, COALESCE(end_at, start_at) AS end_at FROM appointments
+    WHERE status IN ('pending','approved') AND start_at IS NOT NULL AND datetime(COALESCE(end_at,start_at)) > datetime(?)
+    ORDER BY start_at LIMIT 500`).all(nowIso());
+  res.json({ busy: rows });
+});
 app.delete('/api/appointments/:id', auth, async (req, res) => {
   const ap = db.prepare('SELECT * FROM appointments WHERE id=? AND user_id=?').get(Number(req.params.id), req.user.id);
   if (!ap) return fail(req, res, 404, 'apptNotFound');
@@ -906,7 +924,39 @@ app.patch('/api/admin/users/:id/pro', (req, res) => {
   const pro = req.body && req.body.pro === true ? 1 : 0;
   db.prepare('UPDATE users SET is_pro=? WHERE id=?').run(pro, id);
   res.json({ id, pro: !!pro });
+  if (pro) db.prepare("UPDATE pro_requests SET status='approved', updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND status='pending'").run(id);
 });
+// Pro talepleri: liste, onay (Pro'yu tek tıkla aç), ret
+app.get('/api/admin/pro-requests', (req, res) => res.json(db.prepare(`SELECT r.id, r.user_id, r.note, r.status, ${TS('r.created_at')} AS created_at, ${TS('r.updated_at')} AS updated_at, u.username, u.email, u.is_pro
+  FROM pro_requests r JOIN users u ON u.id=r.user_id
+  ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC LIMIT 100`).all()));
+function replyProRequest(req, res, id, status) {
+  const r = db.prepare('SELECT * FROM pro_requests WHERE id=?').get(id);
+  if (!r) return fail(req, res, 404, 'proReqNotFound');
+  if (r.status !== 'pending') return fail(req, res, 409, 'proReqClosed');
+  db.transaction(() => {
+    db.prepare('UPDATE pro_requests SET status=?, updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status, r.id);
+    if (status === 'approved') db.prepare('UPDATE users SET is_pro=1 WHERE id=?').run(r.user_id);
+  })();
+  const u = db.prepare('SELECT username FROM users WHERE id=?').get(r.user_id);
+  if (status === 'approved') {
+    notifyUser(r.user_id, 'Pro hesabın açıldı', [
+      `Merhaba ${u.username},`, '',
+      'Zevron AI Pro hesabın açıldı. Sohbet, 1/2/3 saat süre, not ve favori oyunlar artık kullanılabilir.',
+      `Zevron AI Pro: ${BASE_URL}/pro/`
+    ]);
+    pushUser(r.user_id, { title: 'Zevron AI Pro açıldı', body: 'Pro hesabın açıldı. Sohbeti Pro sayfasından kullanabilirsin.', url: '/pro/' }).catch(e => console.error('[user-push]', e.message));
+  } else {
+    notifyUser(r.user_id, 'Pro talebin reddedildi', [
+      `Merhaba ${u.username},`, '',
+      'Pro talebin şu an onaylanmadı. Ödeme bilgini kontrol edip yeniden talep gönderebilirsin.',
+      `Zevron AI: ${BASE_URL}/`
+    ]);
+  }
+  res.json({ id: r.id, status });
+}
+app.post('/api/admin/pro-requests/:id/approve', (req, res) => replyProRequest(req, res, Number(req.params.id), 'approved'));
+app.post('/api/admin/pro-requests/:id/reject', (req, res) => replyProRequest(req, res, Number(req.params.id), 'rejected'));
 // Yedek: kullanıcılar (şifre özetleri dahil — geri yüklenince eski şifreler çalışsın), randevular, mesajlar, favoriler
 const sqlTs = v => { const d = new Date(v); return isNaN(d.getTime()) ? null : d.toISOString().slice(0, 19).replace('T', ' '); };
 const nowSql = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -916,7 +966,8 @@ function buildBackup() {
     users: db.prepare(`SELECT id, username, email, password_hash, discord_id, avatar, provider, provider_id, email_verified, token_version, is_pro, ${TS('created_at')} AS created_at FROM users ORDER BY id`).all(),
     appointments: db.prepare(`SELECT ${APPT_SELECT} FROM appointments a ORDER BY a.id`).all(),
     messages: db.prepare(`SELECT id, user_id, appointment_id, sender, body, ${TS('created_at')} AS created_at FROM messages ORDER BY id`).all(),
-    favorites: db.prepare(`SELECT user_id, game_slug, ${TS('created_at')} AS created_at FROM favorites ORDER BY user_id, game_slug`).all()
+    favorites: db.prepare(`SELECT user_id, game_slug, ${TS('created_at')} AS created_at FROM favorites ORDER BY user_id, game_slug`).all(),
+    pro_requests: db.prepare(`SELECT id, user_id, note, status, ${TS('created_at')} AS created_at, ${TS('updated_at')} AS updated_at FROM pro_requests ORDER BY id`).all()
   };
 }
 app.get('/api/admin/backup', (req, res) => {
@@ -929,8 +980,10 @@ app.post('/api/admin/restore', express.json({ limit: '12mb' }), (req, res) => {
   const bad = () => fail(req, res, 400, 'restoreBad');
   if (!b || !Array.isArray(b.users) || !Array.isArray(b.appointments) || !Array.isArray(b.messages)) return bad();
   const favorites = Array.isArray(b.favorites) ? b.favorites : [];
-  if (b.users.length > 50_000 || b.appointments.length > 200_000 || b.messages.length > 500_000 || favorites.length > 500_000) return bad();
+  const proReqs = Array.isArray(b.pro_requests) ? b.pro_requests : [];
+  if (b.users.length > 50_000 || b.appointments.length > 200_000 || b.messages.length > 500_000 || favorites.length > 500_000 || proReqs.length > 200_000) return bad();
   const STATUSES = ['pending', 'approved', 'rejected', 'cancelled', 'expired'];
+  const PRO_STATUSES = ['pending', 'approved', 'rejected'];
   let counts;
   try {
     counts = db.transaction(() => {
@@ -962,7 +1015,12 @@ app.post('/api/admin/restore', express.json({ limit: '12mb' }), (req, res) => {
         if (!Number.isInteger(f.user_id) || typeof f.game_slug !== 'string' || !f.game_slug) throw new Error('bad favorite');
         ifv.run(f.user_id, f.game_slug.slice(0, 120), sqlTs(f.created_at) || nowSql());
       }
-      return { users: b.users.length, appointments: b.appointments.length, messages: b.messages.length, favorites: favorites.length };
+      const ipr = db.prepare('INSERT INTO pro_requests(id, user_id, note, status, created_at, updated_at) VALUES(?,?,?,?,?,?)');
+      for (const r of proReqs) {
+        if (!Number.isInteger(r.id) || !Number.isInteger(r.user_id) || typeof r.note !== 'string') throw new Error('bad pro request');
+        ipr.run(r.id, r.user_id, r.note.slice(0, 500), PRO_STATUSES.includes(r.status) ? r.status : 'pending', sqlTs(r.created_at) || nowSql(), sqlTs(r.updated_at) || nowSql());
+      }
+      return { users: b.users.length, appointments: b.appointments.length, messages: b.messages.length, favorites: favorites.length, proRequests: proReqs.length };
     })();
   } catch { return bad(); }
   emit('appointments_cleared', {});
@@ -1012,8 +1070,14 @@ app.get('/api/admin/settings/status', async (req, res) => {
   res.json({
     telegram: telegram.enabled, telegramLinked: !!(telegram.enabled && telegramChatId()), telegramEnv: telegramEnvLocked(),
     linkPending: !!(telegram.enabled && getSetting('telegram_link_code')),
+    proPaymentInfo: getSetting('pro_payment_info') || '',
     lastBackupAt: getSetting('last_backup_at') || null
   });
+});
+// Pro ödeme bilgisi: kullanıcının Pro talep formunda görünen metin (IBAN, tutar vb.)
+app.post('/api/admin/settings/pro-payment', (req, res) => {
+  setSetting('pro_payment_info', clean(req.body && req.body.info, 1000));
+  res.json({ ok: true, info: getSetting('pro_payment_info') || '' });
 });
 app.post('/api/admin/telegram/unlink', (req, res) => {
   db.prepare("DELETE FROM settings WHERE key='telegram_chat_id'").run();
@@ -1097,6 +1161,26 @@ app.delete('/api/push/subscription', auth, (req, res) => {
   res.json({ ok: true });
 });
 app.get('/api/push/public-key', (req, res) => res.json({ key: process.env.VAPID_PUBLIC_KEY || null }));
+
+// ---------- Zevron AI Pro talebi (klasik kullanıcı Pro için talep gönderir) ----------
+const proReqOf = userId => db.prepare(`SELECT id, note, status, ${TS('created_at')} AS created_at, ${TS('updated_at')} AS updated_at
+  FROM pro_requests WHERE user_id=? ORDER BY id DESC LIMIT 1`).get(userId) || null;
+app.get('/api/pro/request', auth, (req, res) => res.json({
+  pro: !!req.user.is_pro, paymentInfo: getSetting('pro_payment_info') || '', request: proReqOf(req.user.id)
+}));
+app.post('/api/pro/request', auth, async (req, res) => {
+  if (req.user.is_pro) return fail(req, res, 400, 'proAlready');
+  if (db.prepare("SELECT id FROM pro_requests WHERE user_id=? AND status='pending'").get(req.user.id)) return fail(req, res, 409, 'proReqPending');
+  const note = clean(req.body && req.body.note, 500);
+  const id = db.prepare("INSERT INTO pro_requests(user_id,note,status) VALUES(?,?,'pending')").run(req.user.id, note).lastInsertRowid;
+  notifyAdmin('Yeni Pro talebi', [
+    `Kullanıcı: ${req.user.username} (${req.user.email})`,
+    `Ödeme notu: ${note || 'Belirtilmedi'}`,
+    `Talep No: #${id}`
+  ]);
+  await pushAdmins({ title: 'Yeni Pro talebi', body: `${req.user.username}: ${note || 'not yok'}`, url: '/admin/' });
+  res.status(201).json({ request: proReqOf(req.user.id) });
+});
 
 // ---------- Sayfalar ve hata yönetimi ----------
 app.use('/api', (req, res) => fail(req, res, 404, 'notFound'));

@@ -44,6 +44,17 @@ const I18N = {
     verifyNeedCode: 'E-posta doğrulanmadı. Kodun yoksa "Kodu yeniden gönder"e bas.',
     profileTitle: 'Profilin', editProfile: 'Profili düzenle', logout: 'Çıkış', save: 'Kaydet', saved: 'Profil güncellendi.',
     upgradePro: 'Zevron AI Pro sürümüne geç (sohbet, süre, not, filtreler)',
+    proReqTitle: 'Zevron AI Pro talebi',
+    proReqText: 'Pro; sohbet, 1/2/3 saat süre, not ve favori oyunları açar. Ödemeyi yaptıktan sonra aşağıdaki formu doldur; Zevron ödemeyi görünce Pro\'yu açar.',
+    proReqPay: 'Ödeme bilgisi',
+    proReqNote: 'Ödeme notu (isteğe bağlı)', proReqNotePh: 'Örn. gönderen ad, tarih veya dekont no',
+    proReqSend: 'Talebi gönder',
+    proReqSent: 'Talebin alındı. Zevron onayladığında haber alacaksın.',
+    proReqPending: 'Pro talebin inceleniyor. Onaylanınca e-posta veya telefon bildirimi gelir.',
+    proReqApproved: 'Pro hesabın açıldı! Zevron AI Pro sayfasından sohbeti kullanabilirsin.',
+    proReqRejected: 'Önceki talebin onaylanmadı. Ödemeyi kontrol edip yeniden gönder.',
+    proReqPro: 'Hesabın zaten Pro. Zevron AI Pro sayfasından sohbeti kullanabilirsin.',
+    proReqGo: 'Zevron AI Pro sayfasına git',
     pushOn: 'Telefon bildirimlerini aç', pushOff: 'Telefon bildirimlerini kapat', pushOnDone: 'Telefon bildirimleri açıldı.', pushOffDone: 'Telefon bildirimleri kapatıldı.', pushDenied: 'Bildirim izni verilmedi. Tarayıcı ayarlarından izin verebilirsin.', pushUnsupported: 'Bu cihaz veya tarayıcı telefon bildirimini desteklemiyor.',
     bookTitle: "Zevron'u oyuna davet et", bookText: 'Oyunu ve platformu seç, hesap bilgini gir, saatini belirt.',
     gamesAria: 'Oyun seçimi', playerName: 'Oyuncu adı / ID', phId: 'Örn. Oyuncu#TR1', phName: 'Kullanıcı adını yaz',
@@ -51,6 +62,7 @@ const I18N = {
     sendInvite: 'Davet gönder', pickGame: 'Lütfen bir oyun seç.', badTime: 'Geçerli bir tarih/saat seç.',
     inviteSent: 'Davet gönderildi. Zevron yanıt verdiğinde burada göreceksin.',
     conflictWarn: ' Not: bu saatte başka bir randevu var; Zevron çakışmayı inceleyecek.',
+    busySlots: 'Dolu saatler', freeSlots: 'Boş saat önerileri', noBusy: 'Yakın zamanda dolu saat yok.', noFree: 'Uygun boş saat bulunamadı.',
     lobby: 'Ortak oyun lobisi', noAppts: 'Henüz randevu yok. İlk oyun davetini gönder.',
     st_pending: 'Bekliyor', st_approved: 'Onaylandı', st_rejected: 'Reddedildi', st_cancelled: 'İptal edildi', st_expired: 'Süresi geçti',
     searchPh: 'Oyun ara… (ör. valorant, cs2, gta)', searchAria: 'Oyun ara', categoryAria: 'Kategori', platformAria: 'Platform',
@@ -99,6 +111,17 @@ const I18N = {
     verifyNeedCode: 'Email not verified. If you have no code, press "Resend code".',
     profileTitle: 'Your profile', editProfile: 'Edit profile', logout: 'Sign out', save: 'Save', saved: 'Profile updated.',
     upgradePro: 'Switch to Zevron AI Pro (chat, duration, note, filters)',
+    proReqTitle: 'Zevron AI Pro request',
+    proReqText: 'Pro unlocks chat, 1/2/3 hour duration, notes and favorite games. After you pay, fill in the form below; Zevron checks the payment and opens Pro.',
+    proReqPay: 'Payment details',
+    proReqNote: 'Payment note (optional)', proReqNotePh: 'e.g. sender name, date or receipt no',
+    proReqSend: 'Send request',
+    proReqSent: 'Your request was received. You will be notified when Zevron approves it.',
+    proReqPending: 'Your Pro request is being reviewed. You will get an email or phone notification when it is approved.',
+    proReqApproved: 'Pro is open on your account! You can use chat on the Zevron AI Pro page.',
+    proReqRejected: 'Your previous request was not approved. Check your payment and send it again.',
+    proReqPro: 'Your account is already Pro. You can use chat on the Zevron AI Pro page.',
+    proReqGo: 'Go to the Zevron AI Pro page',
     pushOn: 'Turn on phone notifications', pushOff: 'Turn off phone notifications', pushOnDone: 'Phone notifications are on.', pushOffDone: 'Phone notifications are off.', pushDenied: 'Notification permission was not given. You can allow it in browser settings.', pushUnsupported: 'This device or browser does not support phone notifications.',
     bookTitle: 'Invite Zevron to play', bookText: 'Pick the game and platform, enter your account name and choose a time.',
     gamesAria: 'Game selection', playerName: 'Player name / ID', phId: 'e.g. Player#EUW1', phName: 'Enter your username',
@@ -106,6 +129,7 @@ const I18N = {
     sendInvite: 'Send invite', pickGame: 'Please pick a game.', badTime: 'Pick a valid date/time.',
     inviteSent: "Invite sent. You will see Zevron's reply here.",
     conflictWarn: ' Note: another appointment overlaps this time; Zevron will review the conflict.',
+    busySlots: 'Busy times', freeSlots: 'Suggested free times', noBusy: 'No busy times soon.', noFree: 'No free time found.',
     lobby: 'Shared game lobby', noAppts: 'No appointments yet. Send your first invite.',
     st_pending: 'Pending', st_approved: 'Approved', st_rejected: 'Rejected', st_cancelled: 'Cancelled', st_expired: 'Expired',
     searchPh: 'Search games… (e.g. valorant, cs2, gta)', searchAria: 'Search games', categoryAria: 'Category', platformAria: 'Platform',
@@ -238,7 +262,7 @@ $('theme').onclick = () => {
   b.classList.remove('veil'); void b.offsetWidth; b.classList.add('veil');
   b.addEventListener('animationend', function h(e) { if (e.animationName === 'veilOut') { b.classList.remove('veil'); b.removeEventListener('animationend', h); } });
   document.body.classList.toggle('light'); store.set('zevron_theme', document.body.classList.contains('light') ? 'light' : 'dark'); applyTheme(); };
-$('lang').onclick = () => { lang = lang === 'tr' ? 'en' : 'tr'; store.set('zevron_lang', lang); applyI18n(); };
+$('lang').onclick = () => { lang = lang === 'tr' ? 'en' : 'tr'; store.set('zevron_lang', lang); applyI18n(); paintSlots(); };
 (function initTheme() {
   const saved = store.get('zevron_theme');
   if (saved === 'light' || (!saved && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches)) document.body.classList.add('light');
@@ -386,6 +410,7 @@ async function finishLogin(r) {
 function logout(message) {
   pushDetach();
   store.del('zevron_token'); token = null; user = null; verifying = false; closeEvents();
+  proInfo = null; $('pro-panel').hidden = true;
   render();
   if (message) msg('auth-msg', message, 'err');
 }
@@ -428,7 +453,43 @@ $('resend-code').onclick = async () => {
 };
 $('verify-back').onclick = () => { verifying = false; render(); };
 $('logout').onclick = () => logout();
-$('go-pro').onclick = () => { location.href = (API_BASE || location.origin) + '/pro/'; }; // Pro sürümüne geç
+
+// ---------- Zevron AI Pro talebi (ödeme bilgisi + talep formu; Admin onaylayınca Pro açılır) ----------
+let proInfo = null;
+function paintPro() {
+  const pro = !!(proInfo && proInfo.pro), req = proInfo && proInfo.request;
+  const pending = !pro && req && req.status === 'pending';
+  const pay = $('pro-pay');
+  pay.hidden = !(proInfo && proInfo.paymentInfo);
+  pay.textContent = proInfo && proInfo.paymentInfo ? t('proReqPay') + '\n' + proInfo.paymentInfo : '';
+  $('pro-status').textContent = pro ? t('proReqPro')
+    : pending ? t('proReqPending')
+    : req && req.status === 'approved' ? t('proReqApproved')
+    : req && req.status === 'rejected' ? t('proReqRejected') : '';
+  $('pro-form').hidden = pro || pending;
+  $('pro-note').value = pending ? req.note : '';
+  $('pro-go').hidden = !(pro || (req && req.status === 'approved'));
+}
+async function loadPro() {
+  msg('pro-msg', '');
+  try { proInfo = await api('/pro/request'); paintPro(); }
+  catch (err) { msg('pro-msg', err.message, 'err'); }
+}
+$('go-pro').onclick = () => {
+  const p = $('pro-panel'); p.hidden = !p.hidden;
+  if (!p.hidden) { loadPro(); p.scrollIntoView({ block: 'nearest' }); }
+};
+$('pro-go').onclick = () => { location.href = (API_BASE || location.origin) + '/pro/'; }; // Pro sayfası
+$('pro-form').onsubmit = async e => {
+  e.preventDefault();
+  const btn = $('pro-send'); setBusy(btn, true); msg('pro-msg', '');
+  try {
+    await api('/pro/request', { method: 'POST', body: JSON.stringify({ note: $('pro-note').value }) });
+    msg('pro-msg', t('proReqSent'), 'ok');
+    await loadPro();
+  } catch (err) { msg('pro-msg', err.message, 'err'); }
+  finally { setBusy(btn, false); }
+};
 
 // ---------- Şifre sıfırlama ----------
 $('forgot-btn').onclick = () => {
@@ -517,7 +578,7 @@ $('profile-form').onsubmit = async e => {
 // ---------- Randevu ----------
 async function loadData() {
   if (!user) return;
-  try { paintLobby(await api('/appointments')); }
+  try { paintLobby(await api('/appointments')); loadSlots(); }
   catch (err) { toast(err.message); }
 }
 // Lobi: imza değişmediyse yeniden çizmez (sessiz yenileme, zıplama yok). Değişen durum rozeti nabız atar.
@@ -555,6 +616,44 @@ $('appointments').addEventListener('click', async e => {
 });
 let reloadTimer = null;
 const reloadSoon = () => { clearTimeout(reloadTimer); reloadTimer = setTimeout(loadData, 150); };
+
+// ---------- Dolu ve boş saatler ----------
+let busySlots = [];
+const localInput = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const slotHours = () => { const el = $('duration'); return el ? (Number(el.value) || 2) : 2; };
+function paintSlots() {
+  const box = $('slots'); if (!box) return;
+  const now = Date.now(), span = slotHours() * 3_600_000;
+  const busy = busySlots.filter(b => new Date(b.end_at).getTime() > now).sort((a, b) => new Date(a.start_at) - new Date(b.start_at));
+  box.hidden = false;
+  const timeOnly = iso => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  $('busy-slots').innerHTML = busy.length
+    ? busy.slice(0, 8).map(b => `<span class="slot busy">${safe(fmtDate(b.start_at))} – ${safe(timeOnly(b.end_at))}</span>`).join('')
+    : `<span class="muted">${t('noBusy')}</span>`;
+  const free = [], day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  for (let d = 0; d < 7 && free.length < 6; d++) {
+    let perDay = 0;
+    for (let h = 10; h <= 21 && free.length < 6 && perDay < 2; h++) {
+      const s = new Date(day0); s.setDate(day0.getDate() + d); s.setHours(h, 0, 0, 0);
+      const st = s.getTime(), en = st + span;
+      if (st < now + 30 * 60_000) continue;
+      if (busy.some(b => new Date(b.start_at).getTime() < en && new Date(b.end_at).getTime() > st)) continue;
+      free.push(s); perDay++;
+    }
+  }
+  $('free-slots').innerHTML = free.length
+    ? free.map(s => `<button type="button" class="slot free" data-slot="${localInput(s)}">${safe(fmtDate(s.toISOString()))}</button>`).join('')
+    : `<span class="muted">${t('noFree')}</span>`;
+}
+async function loadSlots() {
+  try { busySlots = (await api('/appointments/slots')).busy || []; paintSlots(); } catch { /* liste yüklenmezse form yine çalışır */ }
+}
+$('free-slots').addEventListener('click', e => {
+  const b = e.target.closest('[data-slot]'); if (!b) return;
+  $('start-at').value = b.dataset.slot;
+  msg('booking-msg', '', '');
+});
+if ($('duration')) $('duration').addEventListener('change', paintSlots);
 
 $('booking-form').onsubmit = async e => {
   e.preventDefault();

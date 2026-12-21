@@ -50,6 +50,7 @@ const I18N = {
     sendInvite: 'Davet gönder', pickGame: 'Lütfen bir oyun seç.', badTime: 'Geçerli bir tarih/saat seç.',
     inviteSent: 'Davet gönderildi. Zevron yanıt verdiğinde burada göreceksin.',
     conflictWarn: ' Not: bu saatte başka bir randevu var; Zevron çakışmayı inceleyecek.',
+    busySlots: 'Dolu saatler', freeSlots: 'Boş saat önerileri', noBusy: 'Yakın zamanda dolu saat yok.', noFree: 'Uygun boş saat bulunamadı.',
     lobby: 'Ortak oyun lobisi', noAppts: 'Henüz randevu yok. İlk oyun davetini gönder.',
     st_pending: 'Bekliyor', st_approved: 'Onaylandı', st_rejected: 'Reddedildi', st_cancelled: 'İptal edildi', st_expired: 'Süresi geçti',
     searchPh: 'Oyun ara… (ör. valorant, cs2, gta)', searchAria: 'Oyun ara', categoryAria: 'Kategori', platformAria: 'Platform',
@@ -106,6 +107,7 @@ const I18N = {
     sendInvite: 'Send invite', pickGame: 'Please pick a game.', badTime: 'Pick a valid date/time.',
     inviteSent: "Invite sent. You will see Zevron's reply here.",
     conflictWarn: ' Note: another appointment overlaps this time; Zevron will review the conflict.',
+    busySlots: 'Busy times', freeSlots: 'Suggested free times', noBusy: 'No busy times soon.', noFree: 'No free time found.',
     lobby: 'Shared game lobby', noAppts: 'No appointments yet. Send your first invite.',
     st_pending: 'Pending', st_approved: 'Approved', st_rejected: 'Rejected', st_cancelled: 'Cancelled', st_expired: 'Expired',
     searchPh: 'Search games… (e.g. valorant, cs2, gta)', searchAria: 'Search games', categoryAria: 'Category', platformAria: 'Platform',
@@ -243,7 +245,7 @@ $('theme').onclick = () => {
   b.classList.remove('veil'); void b.offsetWidth; b.classList.add('veil');
   b.addEventListener('animationend', function h(e) { if (e.animationName === 'veilOut') { b.classList.remove('veil'); b.removeEventListener('animationend', h); } });
   document.body.classList.toggle('light'); store.set('zevron_theme', document.body.classList.contains('light') ? 'light' : 'dark'); applyTheme(); };
-$('lang').onclick = () => { lang = lang === 'tr' ? 'en' : 'tr'; store.set('zevron_lang', lang); applyI18n(); };
+$('lang').onclick = () => { lang = lang === 'tr' ? 'en' : 'tr'; store.set('zevron_lang', lang); applyI18n(); paintSlots(); };
 (function initTheme() {
   const saved = store.get('zevron_theme');
   if (saved === 'light' || (!saved && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches)) document.body.classList.add('light');
@@ -592,7 +594,7 @@ async function loadData() {
   if (!user) return;
   try {
     const [a, m] = await Promise.all([api('/appointments'), api('/messages')]);
-    paintLobby(a);
+    paintLobby(a); loadSlots();
     const msgBox = $('messages'), oldCount = msgBox.children.length;
     msgBox.innerHTML = m.map(x => `
       <div class="bubble ${x.sender === 'zevron' ? 'admin' : ''}">
@@ -637,6 +639,44 @@ $('appointments').addEventListener('click', async e => {
 });
 let reloadTimer = null;
 const reloadSoon = () => { clearTimeout(reloadTimer); reloadTimer = setTimeout(loadData, 150); };
+
+// ---------- Dolu ve boş saatler ----------
+let busySlots = [];
+const localInput = d => { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const slotHours = () => { const el = $('duration'); return el ? (Number(el.value) || 2) : 2; };
+function paintSlots() {
+  const box = $('slots'); if (!box) return;
+  const now = Date.now(), span = slotHours() * 3_600_000;
+  const busy = busySlots.filter(b => new Date(b.end_at).getTime() > now).sort((a, b) => new Date(a.start_at) - new Date(b.start_at));
+  box.hidden = false;
+  const timeOnly = iso => new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  $('busy-slots').innerHTML = busy.length
+    ? busy.slice(0, 8).map(b => `<span class="slot busy">${safe(fmtDate(b.start_at))} – ${safe(timeOnly(b.end_at))}</span>`).join('')
+    : `<span class="muted">${t('noBusy')}</span>`;
+  const free = [], day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  for (let d = 0; d < 7 && free.length < 6; d++) {
+    let perDay = 0;
+    for (let h = 10; h <= 21 && free.length < 6 && perDay < 2; h++) {
+      const s = new Date(day0); s.setDate(day0.getDate() + d); s.setHours(h, 0, 0, 0);
+      const st = s.getTime(), en = st + span;
+      if (st < now + 30 * 60_000) continue;
+      if (busy.some(b => new Date(b.start_at).getTime() < en && new Date(b.end_at).getTime() > st)) continue;
+      free.push(s); perDay++;
+    }
+  }
+  $('free-slots').innerHTML = free.length
+    ? free.map(s => `<button type="button" class="slot free" data-slot="${localInput(s)}">${safe(fmtDate(s.toISOString()))}</button>`).join('')
+    : `<span class="muted">${t('noFree')}</span>`;
+}
+async function loadSlots() {
+  try { busySlots = (await api('/appointments/slots')).busy || []; paintSlots(); } catch { /* liste yüklenmezse form yine çalışır */ }
+}
+$('free-slots').addEventListener('click', e => {
+  const b = e.target.closest('[data-slot]'); if (!b) return;
+  $('start-at').value = b.dataset.slot;
+  msg('booking-msg', '', '');
+});
+if ($('duration')) $('duration').addEventListener('change', paintSlots);
 
 $('booking-form').onsubmit = async e => {
   e.preventDefault();
